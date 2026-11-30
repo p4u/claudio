@@ -3,7 +3,8 @@ import { signal } from '@preact/signals';
 import { clampDrawer, DRAWER_DEFAULT } from './layout.js';
 
 export const TEXT_SIZES = ['small', 'normal', 'large'];
-export const DEFAULTS = { fontSize: 15, textSize: 'normal', sound: false, notifications: false, drawerWidth: DRAWER_DEFAULT, railCollapsed: false, renderFormulas: true, inlineComposer: false };
+const RAIL_SORTS = ['host', 'recent', 'status', 'project']; // railview.js SORT_MODES
+export const DEFAULTS = { fontSize: 15, textSize: 'normal', sound: false, notifications: false, drawerWidth: DRAWER_DEFAULT, railCollapsed: false, renderFormulas: true, inlineComposer: false, railSort: 'host' };
 const KEY = 'claudio.settings';
 
 export function sanitize(raw) {
@@ -17,6 +18,7 @@ export function sanitize(raw) {
     railCollapsed: o.railCollapsed === true,
     renderFormulas: o.renderFormulas !== false,
     inlineComposer: o.inlineComposer === true,
+    railSort: RAIL_SORTS.includes(o.railSort) ? o.railSort : DEFAULTS.railSort,
     notifications: o.notifications === true && globalThis.Notification?.permission === 'granted',
   };
 }

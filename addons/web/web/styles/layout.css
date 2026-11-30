@@ -77,6 +77,31 @@ details:not([open]) > summary > .host-title::before, details:not([open]) > summa
 .cwd-title span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cards { display: flex; flex-direction: column; }
 
+/* the sort switch: mono tabs, the active one green with a hairline underline (DESIGN.md tab bar) */
+.rail-sort { display: flex; gap: var(--space-1); margin: 0 calc(-1 * var(--space-1)) var(--space-2); }
+.rail-sort-tab {
+  flex: 1; background: none; border: 0; border-bottom: var(--hair) solid transparent; border-radius: var(--radius);
+  color: var(--text-muted); cursor: pointer; padding: var(--space-1) 0;
+  font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: var(--track-mono-wide); text-transform: uppercase;
+  transition: color var(--t-fast), border-color var(--t-fast);
+}
+.rail-sort-tab:hover { color: var(--text-strong); }
+.rail-sort-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.rail-sort-tab:focus-visible { outline: var(--hair) solid var(--accent); outline-offset: -1px; }
+
+/* flat groups (recent, status, project): a small mark in the group's colour before the title */
+.flat-group .host-title { color: var(--text-muted); }
+.group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.group-sub { color: var(--text-faint); font-size: var(--fs-2xs); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.group-mark { flex: none; width: 6px; height: 6px; background: var(--state-stopped); }
+.group-mark[data-group="now"], .group-mark[data-group="working"] { background: var(--state-working); }
+.group-mark[data-group="waiting"] { background: var(--state-waiting); }
+.group-mark[data-group="error"] { background: var(--state-error); }
+.group-mark[data-group="hour"] { background: var(--text-strong); }
+.group-mark[data-group="today"] { background: var(--text-2); }
+.group-mark[data-group="older"], .group-mark[data-group="stopped"], .group-mark[data-group="reconnecting"] { background: var(--state-unknown); }
+.group-mark[data-mode="project"] { background: none; border: var(--hair) solid var(--text-faint); }
+
 /* ---- stage: bar + board or panes ---- */
 .stage { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--bg); }
 .stage-bar {

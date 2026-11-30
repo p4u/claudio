@@ -550,9 +550,23 @@ embedded file changes or `build.rs` is touched (the directory itself is not watc
 
 ## The list, state icons, hover info and text size
 
-- **Rail**: a static list of sessions (host, then repo when it holds two or more). Every card has
-  one fixed height: state icon, name, host chip (only with more than one host connected) and age.
-  Hover and selection change colours only. There is no "Needs you" queue; `Alt+a`/`a` still jump
+- **Rail**: a static list of sessions. Every card has one fixed height: state icon, name, host chip
+  (only with more than one host connected) and age. Hover and selection change colours only.
+  The tabs under its heading order it (kept in the browser, `railSort` in `claudio.settings`;
+  `app/railview.js`):
+  - **Host** (default): host, then repo when it holds two or more, in your own order (drag a card
+    to reorder; only here).
+  - **Recent**: Now (working or asking you), Last hour, Today, This week, Older; asking before
+    working, then the most recently active first.
+  - **Status**: Waiting for you, Working, Error, Idle, Reconnecting, Stopped.
+  - **Project**: the same folder across hosts, a group when it holds two sessions or more, the
+    most recently active first; lone sessions are listed first.
+
+  The rail arrows, `Alt+←/→` and `Alt+Shift+digit` follow the order shown (the drag order in
+  Host mode, as before). Each card is tinted by state while live (green working, violet waiting,
+  coral error), else by how long it has been left alone: a light glow under 15 minutes (fainter
+  under 2 hours, its age in cyan), plain under a day, then a dimmer name after a day and dimmer
+  still after a week. The age's tooltip says how long. There is no "Needs you" queue; `Alt+a`/`a` still jump
   to the next session that needs you, and Approve/Deny sit in the pane header and the board row.
 - **State icon** (`stateClass` in `addons/web/web/app/queue.js`): working (a green `●` LED that pulses
   softly, still when the system asks for reduced motion), waiting (violet `?`: a permission

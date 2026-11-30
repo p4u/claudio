@@ -47,6 +47,17 @@
   --state-shell: var(--ash);
   --state-unknown: var(--fog);
 
+  /* rail activity heat (owner request): a card's tint by state while live, else by how long it
+     has been left alone: a light glow (hot < 15 min, warm < 2 h; its age in cyan), then plain, then
+     dimmer (cold < 1 week, stale). Never green: green is "working". */
+  --heat-hot: var(--ansi-cyan);
+  --heat-warm: color-mix(in srgb, var(--ansi-cyan) 55%, var(--steel));
+  --tint-working: color-mix(in srgb, var(--phosphor) 11%, transparent);
+  --tint-waiting: color-mix(in srgb, var(--violet) 16%, transparent);
+  --tint-error: color-mix(in srgb, var(--coral) 14%, transparent);
+  --tint-hot: color-mix(in srgb, var(--bone) 9%, transparent);
+  --tint-warm: color-mix(in srgb, var(--bone) 4%, transparent);
+
   /* gauges: ok, warn (>= 60 %), hot (>= 85 %) */
   --gauge-ok: var(--phosphor);
   --gauge-warn: var(--violet);
