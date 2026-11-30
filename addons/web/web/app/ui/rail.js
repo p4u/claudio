@@ -1,12 +1,15 @@
-// The rail: sessions grouped by host and folder, draggable. A static list: every card has the same fixed size.
+// The rail: sessions by host and folder (draggable), by recent activity, by status or by project.
+// A static list: every card has the same fixed size; its tint says how long it has been left alone.
 import { html } from 'htm/preact';
 import { signal } from '@preact/signals';
 import { model, selected, focused, fresh, req } from '../store.js';
-import { orderedSessions, groupSessions, railGroups, applyEvent } from '../model.js';
+import { orderedSessions, applyEvent } from '../model.js';
+import { SORT_MODES, SORT_LABEL, SORT_TIP, railView, railOrder, heat, idleFor, isLive } from '../railview.js';
+import { settings, updateSettings } from '../settings.js';
 import { moveBefore } from '../panes.js';
 import { HostChip, attentionCount } from './topbar.js';
 import { stateClass } from '../queue.js';
-import { Glyph, ago, now, tone } from './glyph.js';
+import { Glyph, ago, now, tone, STATE_NAME } from './glyph.js';
 import { infoProps } from './info.js';
 import { mergeHandlers } from '../props.js';
 import { openSession, openAndEnter } from './session-actions.js';
@@ -50,7 +53,7 @@ function dragProps(s, mark) {
     draggable: 'true',
     onDragStart: (e) => { e.dataTransfer.setData(SID_TYPE, s.id); e.dataTransfer.setData('text/plain', s.label); e.dataTransfer.effectAllowed = 'copyMove'; },
     onDragOver: (e) => {
-      if (!e.dataTransfer.types.includes(SID_TYPE)) return;
+      if (!e.dataTransfer.types.includes(SID_TYPE) || settings.value.railSort !== 'host') return;
       e.preventDefault();
       const r = e.currentTarget.getBoundingClientRect();
       const after = e.clientY > r.top + r.height / 2;
@@ -61,7 +64,7 @@ function dragProps(s, mark) {
       const sid = e.dataTransfer.getData(SID_TYPE);
       const after = dropMark.value?.after ?? false;
       dropMark.value = null;
-      if (!sid) return;
+      if (!sid || settings.value.railSort !== 'host') return;
       e.preventDefault();
       reorder(sid, s.id, after);
     },
@@ -80,18 +83,28 @@ const pickedSid = () => focused.value ?? selected.value;
 
 // One fixed-height line: state icon, name, host (only with more than one host), age. Everything
 // else is in the hover info.
+const nowSec = () => Math.floor(now.value / 1000);
+
+// The age's tooltip: how long it has been in its state, or left alone.
+function ageTip(s, t) {
+  if (isLive(s)) return `${STATE_NAME[s.state] ?? s.state} for ${ago(s.state_since, t * 1000)}`;
+  const d = idleFor(s, t);
+  return d ? `last active ${ago(t - d, t * 1000)} ago` : '';
+}
+
 function SessionCard({ s, multiHost }) {
+  const t = nowSec();
   const mark = dropMark.value?.sid === s.id ? (dropMark.value.after ? 'after' : 'before') : null;
   const current = pickedSid() === s.id;
   const pane = model.value.layout.panes.indexOf(s.id);
   const shown = !current && pane >= 0; // on screen in another pane
   const multi = model.value.layout.panes.length > 1;
-  return html`<div class="card" role="button" tabindex="0" data-testid="session-card" data-sid=${s.id} data-shown=${shown} data-pane=${pane >= 0 && multi ? pane + 1 : null} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)}
+  return html`<div class="card" role="button" tabindex="0" data-testid="session-card" data-sid=${s.id} data-shown=${shown} data-pane=${pane >= 0 && multi ? pane + 1 : null} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)} data-heat=${heat(s, t)}
     data-fresh=${!!fresh.value[s.id]} data-drop=${mark} data-selected=${selected.value === s.id} aria-current=${current}
     onClick=${() => openSession(s.id)} onKeyDown=${cardKeys(s)} ...${mergeHandlers(dragProps(s), infoProps(s))}>
     <${Glyph} s=${s} /><span class="card-label">${s.label}</span>
     ${s.dormant ? html`<span class="chip chip-quiet">dormant</span>` : null}
-    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}<span class="card-age">${ago(s.state_since, now.value)}</span>
+    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}<span class="card-age" title=${ageTip(s, t)}>${ago(s.state_since, now.value)}</span>
   </div>`;
 }
 
@@ -103,7 +116,7 @@ function RailStrip({ all }) {
     ${all.map((s) => {
       const attn = attnLine(s);
       const mark = dropMark.value?.sid === s.id ? (dropMark.value.after ? 'after' : 'before') : null;
-      return html`<button type="button" key=${s.id} class="strip-card" data-testid="session-card" data-compact="true" data-sid=${s.id} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)}
+      return html`<button type="button" key=${s.id} class="strip-card" data-testid="session-card" data-compact="true" data-sid=${s.id} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)} data-heat=${heat(s, nowSec())}
         data-fresh=${!!fresh.value[s.id]} data-drop=${mark} data-selected=${selected.value === s.id} aria-current=${pickedSid() === s.id}
         aria-label=${`${s.label} on ${s.host}${attn ? `: ${attn}` : ''}`}
         onClick=${() => openSession(s.id)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); openAndEnter(s.id); } }} ...${mergeHandlers(dragProps(s), infoProps(s))}>
@@ -113,29 +126,54 @@ function RailStrip({ all }) {
   </nav>`;
 }
 
+// The sort switch: a row of mono tabs under the heading.
+function SortTabs({ current }) {
+  return html`<div class="rail-sort" role="tablist" aria-label="Order sessions by" data-testid="rail-sort">
+    ${SORT_MODES.map((m) => html`<button type="button" role="tab" key=${m} class="rail-sort-tab" data-testid=${`rail-sort-${m}`}
+      aria-selected=${current === m} title=${SORT_TIP[m]} onClick=${() => updateSettings({ railSort: m })}>${SORT_LABEL[m]}</button>`)}
+  </div>`;
+}
+
+const cards = (list, multiHost) => html`<div class="cards">${list.map((s) => html`<${SessionCard} key=${s.id} s=${s} multiHost=${multiHost} />`)}</div>`;
+
+// A collapsible group of the recent, status and project views.
+function FlatGroup({ mode, g, multiHost, sub }) {
+  const key = `sort:${mode}:${g.key}`; // never a host's (`host`, `host:/abs/cwd`) key
+  return html`<details class="host-group flat-group" data-testid="rail-group" data-group=${g.key} data-mode=${mode} open=${!collapsed.value.has(key)} key=${key}
+    onToggle=${(e) => { if (e.target === e.currentTarget) toggleGroup(key, e.currentTarget.open); }}>
+    <summary><div class="host-title" title=${g.path ?? ''}><span class="group-mark" data-mode=${mode} data-group=${g.key}></span><span class="group-name">${g.title}</span>${sub ? html`<span class="group-sub">${sub}</span>` : null}<span class="count">${g.sessions.length}</span></div></summary>
+    ${cards(g.sessions, multiHost)}
+  </details>`;
+}
+
+// A project group names its hosts when they are not all the same one.
+const hostsOf = (g) => { const hs = [...new Set(g.sessions.map((s) => s.host))]; return hs.length > 1 || hs[0] !== 'local' ? hs.join(' · ') : ''; };
+
 export function Rail({ strip = false }) {
   const m = model.value;
-  const all = orderedSessions(m);
-  if (strip) return html`<${RailStrip} all=${all} />`;
-  const groups = groupSessions(all);
+  const sort = settings.value.railSort;
+  const t = nowSec();
+  if (strip) return html`<${RailStrip} all=${railOrder(m, sort, t)} />`;
+  const total = Object.keys(m.sessions).length;
+  const v = railView(m, sort, t);
   const multiHost = Object.keys(m.hosts).filter((n) => m.hosts[n].connected).length > 1;
-  return html`<nav class="rail" data-testid="rail" aria-label="Sessions">
-    <section class="rail-section" style="padding-bottom:0"><div class="section-head"><span>Sessions</span><span class="count">${all.length}</span></div></section>
+  return html`<nav class="rail" data-testid="rail" data-sort=${v.mode} aria-label="Sessions">
+    <section class="rail-section" style="padding-bottom:0"><div class="section-head"><span>Sessions</span><span class="count">${total}</span></div><${SortTabs} current=${v.mode} /></section>
     <div class="rail-groups">
-      ${all.length === 0 ? html`<p class="rail-empty">No sessions yet.</p>` : null}
-      ${groups.map((h) => {
-        const { singles, groups: repos } = railGroups(h.groups);
-        return html`<details class="host-group" open=${!collapsed.value.has(h.host)} key=${h.host}
-        onToggle=${(e) => { if (e.target === e.currentTarget) toggleGroup(h.host, e.currentTarget.open); }}>
-        <summary><div class="host-title">${m.hosts[h.host] ? html`<${HostChip} host=${m.hosts[h.host]} />` : h.host}<span class="count">${singles.length + repos.reduce((n, g) => n + g.sessions.length, 0)}</span></div></summary>
-        ${singles.length ? html`<div class="cards">${singles.map((s) => html`<${SessionCard} key=${s.id} s=${s} multiHost=${multiHost} />`)}</div>` : null}
-        ${repos.map((g) => html`<details class="cwd-group" open=${!collapsed.value.has(`${h.host}:${g.cwd}`)} key=${g.cwd}
-          onToggle=${(e) => { if (e.target === e.currentTarget) toggleGroup(`${h.host}:${g.cwd}`, e.currentTarget.open); }}>
+      ${total === 0 ? html`<p class="rail-empty">No sessions yet.</p>` : null}
+      ${v.mode !== 'host' && v.singles.length ? cards(v.singles, multiHost) : null}
+      ${v.mode !== 'host'
+        ? v.groups.map((g) => html`<${FlatGroup} key=${g.key} mode=${v.mode} g=${g} multiHost=${multiHost} sub=${v.mode === 'project' ? hostsOf(g) : ''} />`)
+        : v.hosts.map(({ host, singles, repos }) => html`<details class="host-group" open=${!collapsed.value.has(host)} key=${host}
+        onToggle=${(e) => { if (e.target === e.currentTarget) toggleGroup(host, e.currentTarget.open); }}>
+        <summary><div class="host-title">${m.hosts[host] ? html`<${HostChip} host=${m.hosts[host]} />` : host}<span class="count">${singles.length + repos.reduce((n, g) => n + g.sessions.length, 0)}</span></div></summary>
+        ${singles.length ? cards(singles, multiHost) : null}
+        ${repos.map((g) => html`<details class="cwd-group" open=${!collapsed.value.has(`${host}:${g.cwd}`)} key=${g.cwd}
+          onToggle=${(e) => { if (e.target === e.currentTarget) toggleGroup(`${host}:${g.cwd}`, e.currentTarget.open); }}>
           <summary><div class="cwd-title" title=${g.cwd}><span></span><span>${g.label}</span><span class="count">${g.sessions.length}</span></div></summary>
-          <div class="cards">${g.sessions.map((s) => html`<${SessionCard} key=${s.id} s=${s} multiHost=${multiHost} />`)}</div>
+          ${cards(g.sessions, multiHost)}
         </details>`)}
-      </details>`;
-      })}
+      </details>`)}
     </div>
   </nav>`;
 }

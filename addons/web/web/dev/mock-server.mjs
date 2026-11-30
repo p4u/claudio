@@ -103,7 +103,7 @@ function seed() {
   add(session(ids.shell, { kind: 'shell', label: 'term', cwd: '/home/dev/claudio', state: 'idle', model: null, branch: null, git: null, claude_session_id: null, context_tokens: null, turns: null, output_tokens: null }));
 }
 // MOCK_MANY=1: a crowded list (14 more sessions: repo pairs, singles, a fresh idle one, one that
-// finished after work) to look at the rail with 12+ sessions.
+// finished after work, a 3-day and a 12-day old one) to look at the rail with 12+ sessions.
 function seedMany() {
   const add = (s) => { state.sessions.set(s.id, s); state.order.push(s.id); };
   const mk = (n, o) => add(session(`aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, o));
@@ -121,9 +121,9 @@ function seedMany() {
   mk(10, { label: 'edge-canary', host: 'z6', cwd: '/srv/edge', branch: 'canary', state: 'idle', state_since: now() - 5000 });
   mk(11, { label: 'etl', host: 'z6', cwd: '/srv/etl', branch: 'main', state: 'needs_input', state_since: now() - 60,
     attention: { seq: 1, kind: 'idle_prompt', message: 'Claude is waiting for your input', tool: null, detail: null } });
-  mk(12, { label: 'notebooks', cwd: '/home/dev/notebooks', branch: 'main', state: 'idle', state_since: now() - 9000 });
+  mk(12, { label: 'notebooks', cwd: '/home/dev/notebooks', branch: 'main', state: 'idle', state_since: now() - 12 * 86400 });
   mk(13, { label: 'blog', cwd: '/home/dev/blog', branch: 'draft/post-12', state: 'working', state_since: now() - 3 });
-  mk(14, { label: 'legacy-api-with-a-very-long-session-name', cwd: '/home/dev/legacy', branch: 'maintenance/2019-branch-that-never-ends', state: 'idle', state_since: now() - 30000 });
+  mk(14, { label: 'legacy-api-with-a-very-long-session-name', cwd: '/home/dev/legacy', branch: 'maintenance/2019-branch-that-never-ends', state: 'idle', state_since: now() - 3 * 86400 });
 }
 seed();
 if (process.env.MOCK_MANY === '1') seedMany();

@@ -1,7 +1,8 @@
 import { html } from 'htm/preact';
 import { effect } from '@preact/signals';
 import { model, mode, setMode, banner, selected, focused, conn, serverInfo, onServerEvent } from '../store.js';
-import { orderedSessions, footerStats } from '../model.js';
+import { footerStats } from '../model.js';
+import { railOrder } from '../railview.js';
 import { appAction, isLeaveTerminal, tuiBinding, describeKey } from '../keymap.js';
 import { overlay, defineAction, runAction } from '../palette.js';
 import { settings, updateSettings } from '../settings.js';
@@ -114,8 +115,9 @@ function isTyping(el) {
 
 // Rail arrows: the selection ring moves at once, the focused pane follows once the person pauses.
 let followTimer = null;
+const railList = () => railOrder(model.value, settings.value.railSort, Math.floor(Date.now() / 1000));
 function step(delta) {
-  const list = orderedSessions(model.value);
+  const list = railList();
   if (!list.length) return;
   const at = list.findIndex((s) => s.id === selected.value);
   const sid = list[(at + delta + list.length) % list.length].id;
@@ -139,7 +141,7 @@ export function installFocusModel() {
   // TUI parity (keymap.js TUI_BINDINGS): relative moves and jumps in rail order, in the focused pane
   const keep = (sid) => (mode.value === 'terminal' ? openAndEnter(sid) : openSession(sid));
   const move = (delta) => {
-    const list = orderedSessions(model.value);
+    const list = railList();
     if (!list.length) return;
     const at = list.findIndex((x) => x.id === focused.value);
     keep(list[at < 0 ? (delta > 0 ? 0 : list.length - 1) : (at + delta + list.length) % list.length].id);
@@ -147,7 +149,7 @@ export function installFocusModel() {
   defineAction('session-next', () => move(1));
   defineAction('session-prev', () => move(-1));
   for (let n = 1; n <= 10; n++) {
-    defineAction(`goto-session-${n}`, () => { const x = orderedSessions(model.value)[n - 1]; if (x) keep(x.id); });
+    defineAction(`goto-session-${n}`, () => { const x = railList()[n - 1]; if (x) keep(x.id); });
   }
   const withFocused = (fn) => () => { const x = model.value.sessions[focused.value]; if (x) fn(x); };
   defineAction('terminal-beside', withFocused(openTerminalTab));

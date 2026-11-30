@@ -108,8 +108,25 @@ kbd {
 }
 .card[data-drop="before"]::before { top: 0; }
 .card[data-drop="after"]::after { bottom: 0; }
-.card[data-shown="true"] { background: linear-gradient(var(--steel), var(--steel)) left / 3px 100% no-repeat; }
-.card[aria-current="true"] { background: linear-gradient(var(--accent), var(--accent)) left / 3px 100% no-repeat, var(--surface-2); outline: var(--hair) solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
+/* The heat glow: a tint that fades out to the right, under the shown/current edge bar. */
+.card { --heat-tint: transparent; --edge: transparent; background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(90deg, var(--heat-tint), transparent 80%); background-size: 3px 100%, 100% 100%; background-repeat: no-repeat; }
+.card[data-heat="live"][data-class="working"] { --heat-tint: var(--tint-working); }
+.card[data-heat="live"][data-class="waiting"] { --heat-tint: var(--tint-waiting); }
+.card[data-heat="hot"] { --heat-tint: var(--tint-hot); }
+.card[data-heat="warm"] { --heat-tint: var(--tint-warm); }
+.card[data-class="error"] { --heat-tint: var(--tint-error); }
+.card[data-heat="hot"] .card-age { color: var(--heat-hot); }
+.card[data-heat="warm"] .card-age { color: var(--heat-warm); }
+.card[data-heat="cold"] .card-label { color: var(--text-2); }
+.card[data-heat="cold"] .card-age, .card[data-heat="stale"] .card-age { color: var(--text-faint); }
+.card[data-heat="stale"] .card-label { color: var(--text-muted); }
+.card[data-heat="stale"] .glyph { opacity: 0.6; }
+/* image layers, so the hover and current background colours still show under them */
+.strip-card[data-heat="live"][data-class="waiting"] { background-image: linear-gradient(var(--tint-waiting), var(--tint-waiting)); }
+.strip-card[data-heat="hot"] { background-image: linear-gradient(var(--tint-hot), var(--tint-hot)); }
+.strip-card[data-heat="stale"] .glyph { opacity: 0.6; }
+.card[data-shown="true"] { --edge: var(--steel); }
+.card[aria-current="true"] { --edge: var(--accent); background-color: var(--surface-2); outline: var(--hair) solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
 .card[aria-current="true"] .card-label { color: var(--text-strong); }
 .card-pane { flex: none; min-width: 2ch; text-align: center; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-xs); border: var(--hair) solid var(--border); border-radius: var(--radius); }
 .chip-quiet { background: none; box-shadow: none; padding: 0 4px; color: var(--text-muted); }
