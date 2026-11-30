@@ -113,9 +113,20 @@ async fn an_outdated_idle_daemon_is_replaced_and_its_sessions_come_back() {
         build: Some(own()),
         ..old.config.clone()
     };
+    // A process another test forks meanwhile can hold a copy of the lock
+    // (taken by `lock_free`'s probe) until it execs: retry for a moment.
     let start = || async move {
         let addons = Arc::new(crate::addon::Addons::empty());
-        let listening = server::start(config, addons)?.expect("the old daemon released the lock");
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let listening = loop {
+            match server::start(config.clone(), Arc::clone(&addons))? {
+                Some(l) => break l,
+                None if std::time::Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                None => panic!("the old daemon released the lock"),
+            }
+        };
         tokio::spawn(listening.serve());
         Ok(())
     };
