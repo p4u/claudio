@@ -40,10 +40,14 @@ impl Drop for FakeAgent {
 }
 
 /// The relay's socket, once the daemon listens on it, and its `agents/`.
+/// The daemon binds it and then makes it 0600, so wait for both: reading the
+/// mode between the two raced on macOS.
 async fn relay_of(d: &TestDaemon) -> (PathBuf, PathBuf) {
     let relay = paths::agent_relay_beside(&d.config.socket);
+    let private =
+        |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o777 == 0o600);
     within(async {
-        while !relay.exists() {
+        while !private(&relay) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
