@@ -465,10 +465,13 @@ tab, history, addon panels (proxy stats), snippets, extensions, hosts, settings.
 ### A session's terminals
 
 A terminal opened beside a claude session (`Alt+c`, "Terminal beside", the menu's Terminals)
-belongs to it: the rail lists it under that session, not as a session of its own. The session's
-card and pane header show a `$ n ▾` button; it lists them (a click opens one in the focused pane)
-and opens another. A terminal is on its own again once its session is gone, and one started from
-the wizard (`t`) always is. The board still shows every terminal as a row.
+belongs to it: the rail lists it as an indented row under that session's card (a tree line joins
+them), not as a session of its own. A click on the row goes to it; a right click opens its menu.
+The card's `▾ $ n` button folds and unfolds them (kept per session in the browser), and the pane
+header's `$ n ▾` lists them in a dropdown. A terminal of its own (from the wizard, `t`, or opened
+before claudio 0.9.13) goes under a session with its menu's "Put under a session" (`session.parent`).
+A terminal is on its own again once its session is gone. The board still shows every terminal as a
+row.
 
 ### Copy and paste
 
@@ -526,7 +529,7 @@ Rust test in `addons/web/tests/web.rs`; rows without an automated test say how t
 | Sessions on many hosts | wizard host list | the top bar's Hosts menu (one row per host), host panel, Add host… | `hosts.list`, `hosts.candidates`, `hosts.connect`, `hosts.disconnect` | `web_hosts_report_daemon_features`; ssh hosts: manual check on a real host |
 | SSH agent forwarding | `Alt+f` in the wizard's Where step | host panel "SSH agent" row; "Forward my SSH agent" in Add host and the wizard's "Another host…" | `hosts.forward_agent`, Host `forward_agent` | `the host panel switches ssh agent forwarding for a remote host`; `the wizard sends the agent choice before it connects a typed host`; `web_forward_agent_reconnects_a_connected_host_and_keeps_its_sessions`; `web_forwarded_agent_reaches_terminals_through_the_relay` |
 | Terminal panes (1, 2, 4) | `Alt+←/→` | pane grid buttons, `1`-`4`, drag a card | `session.attach`, `session.detach`, `session.resize`, `layout.save` | `a pane shows the terminal and typed keys echo`; `web_attach_snapshot_input_and_resize`; `web_two_tabs_share_one_attach` |
-| Terminal tabs | `Alt+c` | `t`, "Terminal beside" in a pane or a session's menu; the rail nests them under their session (`$ n ▾`) | `session.shell` (`parent`) | `a terminal tab runs echo ok`; `a terminal opened beside a session is listed under it, and its dropdown goes to it`; `web_session_lifecycle_shell_rename_kill`; `web_shell_belongs_to_the_session_it_was_opened_beside` |
+| Terminal tabs | `Alt+c` | `t`, "Terminal beside" in a pane or a session's menu; the rail nests them under their session (rows, folded by `▾ $ n`) | `session.shell` (`parent`), `session.parent` | `a terminal tab runs echo ok`; `a terminal opened beside a session is a row under it; the card folds them; the pane header lists them`; `a terminal of its own goes under a session from its menu`; `web_session_lifecycle_shell_rename_kill`; `web_shell_belongs_to_the_session_it_was_opened_beside` |
 | New-session wizard: dirs | `Alt+n` (typed `~/`, `/` browse) | `n`: the folder combobox (recent folders, typed `~/`, `/` navigation), "Browse folders…" | `fs.list`, `fs.projects`, `session.spawn` | `the wizard starts a session in a chosen dir`; `typing ~/ lists the home folders; typing filters, Tab enters, Backspace goes up`; `Enter on use picks the folder and focuses Start; Enter again starts there` |
 | Wizard: find a conversation | `Alt+n`: "Search conversations for …" row | "Find a conversation…" | `search`, `session.spawn` (`resume`) | `Find a conversation fills the wizard and starts it with resume`; `a hit whose conversation is live focuses that session and closes the wizard` |
 | Wizard: resume | `Alt+n` resume list | "Conversation" field | `claude.sessions`, `session.spawn` (`resume`) | `web_reader_and_search_read_a_fixture_transcript`; `search finds a fixture conversation` |

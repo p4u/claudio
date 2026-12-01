@@ -101,6 +101,7 @@ function seed() {
     git: { head: 'refactor/lexer', detached: false, upstream: false, ahead: 0, behind: 0, staged: 0, unstaged: 6, untracked: 2, conflicts: 0 } }));
   add(session(ids.idle, { label: 'infra', host: 'z6', cwd: '/srv/infra', branch: 'main', state: 'idle', state_since: now() - 1800, model: 'sonnet', launch: proxied('work', true), segments: proxySegments('work') }));
   add(session(ids.shell, { kind: 'shell', label: 'term', cwd: '/home/dev/claudio', state: 'idle', parent: ids.input, model: null, branch: null, git: null, claude_session_id: null, context_tokens: null, turns: null, output_tokens: null }));
+  add(session('55555555-5555-4555-8555-555555555555', { kind: 'shell', label: 'tests', cwd: '/home/dev/claudio', state: 'working', state_since: now() - 40, parent: ids.input, model: null, branch: null, git: null, claude_session_id: null, context_tokens: null, turns: null, output_tokens: null }));
 }
 // MOCK_MANY=1: a crowded list (14 more sessions: repo pairs, singles, a fresh idle one, one that
 // finished after work, a 3-day and a 12-day old one) to look at the rail with 12+ sessions.
@@ -484,6 +485,7 @@ const OPS = {
     if (sel.pick !== 'direct' && !p.choices_saved && !deferred) return { review: { addon: 'vocdoni', id: p.name, revision: p.revision } };
     return { sid: newSession(h, 'claude', a) };
   },
+  'session.parent': (a) => { const s = sess(a); s.parent = a.parent; emitSession(s); return {}; },
   'session.shell': (a) => { const h = host(a); need(a, 'cwd'); need(a, 'rows', 'number'); need(a, 'cols', 'number'); return { sid: newSession(h, 'shell', a) }; },
   'session.respawn': (a) => {
     const s = sess(a);

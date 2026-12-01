@@ -312,7 +312,39 @@ pub(crate) struct ShellReq {
     parent: Option<Uuid>,
 }
 
-pub(crate) async fn spawn_shell(ctx: &SpawnCtx, req: ShellReq) -> Result<SessionId, String> {
+/// `session.parent`'s arguments (docs/web-protocol.md §5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ParentReq {
+    sid: SessionId,
+    parent: SessionId,
+}
+
+/// `parent` must be a claude session on `host`: what a terminal may belong to.
+async fn check_parent(hub: &HubHandle, host: &str, parent: SessionId) -> Result<(), String> {
+    let p = hub.session(parent).await?;
+    if p.host != host || p.info.kind != SessionKind::Claude {
+        return Err("bad request: parent: not a claude session on this host".to_owned());
+    }
+    Ok(())
+}
+
+/// `session.parent`: terminal `sid` goes under claude session `parent` on its host, as if it
+/// had been opened beside it (a terminal from before `parent`).
+pub(crate) async fn set_parent(ctx: &SpawnCtx, req: ParentReq) -> Result<Value, String> {
+    let term = ctx.hub.session(req.sid).await?;
+    if term.info.kind != SessionKind::Shell {
+        return Err("bad request: sid: not a terminal".to_owned());
+    }
+    check_parent(&ctx.hub, &term.host, req.parent).await?;
+    let mut meta = SessionMeta::new(&term.host, term.route.unwrap_or_default());
+    meta.parent = Some(req.parent);
+    ctx.hub.spawned(term.host, req.sid, meta, None).await;
+    Ok(json!({}))
+}
+
+/// `session.shell`: `{"sid"}`.
+pub(crate) async fn spawn_shell(ctx: &SpawnCtx, req: ShellReq) -> Result<Value, String> {
     let ShellReq {
         host,
         cwd,
@@ -327,10 +359,7 @@ pub(crate) async fn spawn_shell(ctx: &SpawnCtx, req: ShellReq) -> Result<Session
     let hub = &ctx.hub;
     // `parent` names the claude session on `host` the terminal belongs to.
     if let Some(parent) = parent {
-        let p = hub.session(parent).await?;
-        if p.host != host || p.info.kind != SessionKind::Claude {
-            return Err("bad request: parent: not a claude session on this host".to_owned());
-        }
+        check_parent(hub, &host, parent).await?;
     }
     let (client, _) = hub.host_client(&host).await?;
     let spec = ShellSpec {
@@ -345,7 +374,7 @@ pub(crate) async fn spawn_shell(ctx: &SpawnCtx, req: ShellReq) -> Result<Session
     let mut meta = meta_of(ctx, &host, None);
     meta.parent = parent;
     hub.spawned(host, sid, meta, None).await;
-    Ok(sid)
+    Ok(json!({ "sid": sid }))
 }
 
 /// How a claude session is launched again: as the request's `launch`
