@@ -1085,12 +1085,17 @@ impl TestDaemon {
     }
 
     /// The arguments of every claude run so far, without the daemon's
-    /// `--settings <json>` prefix.
+    /// `--settings <json>` prefix. Only whole runs: the fake writes its
+    /// argv a line at a time, then `---`, and a run still being written is
+    /// left out (read early, it showed half its arguments on macOS).
     fn runs(&self) -> Vec<Vec<String>> {
         let log = std::fs::read_to_string(self.work().join("argv.log")).unwrap_or_default();
-        log.split("---\n")
-            .filter(|run| !run.is_empty())
-            .map(|run| run.lines().skip(2).map(str::to_owned).collect())
+        log.split_inclusive("---\n")
+            .filter(|run| run.ends_with("---\n"))
+            .map(|run| {
+                let lines = run.lines().skip(2).take_while(|l| *l != "---");
+                lines.map(str::to_owned).collect()
+            })
             .collect()
     }
 
