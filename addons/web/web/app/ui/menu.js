@@ -120,10 +120,12 @@ function MenuBox({ m, level }) {
           data-mi=${`${level}:${i}`} data-testid=${it.testid} aria-disabled=${it.disabled ? 'true' : null} aria-checked=${it.checked === undefined ? null : String(!!it.checked)}
           aria-haspopup=${it.submenu ? 'menu' : null} aria-expanded=${it.submenu ? m.path[level] === i : null}
           onPointerDown=${it.disabled ? (e) => e.preventDefault() : null}
-          onPointerEnter=${(e) => {
+          onPointerMove=${(e) => {
+            // A move, not an enter: an item that appears under a still mouse (a menu opened
+            // from the keyboard) gets an enter too, and must not take the focus or close a submenu.
             if (e.pointerType !== 'mouse' || it.disabled) return;
             clearTimeout(hoverTimer);
-            e.currentTarget.focus({ preventScroll: true });
+            if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
             if (it.submenu) { if (m.path[level] !== i) openSub(level, i, e.currentTarget.getBoundingClientRect(), false); }
             else if (m.path.length > level) hoverTimer = setTimeout(() => closeSub(level), LINGER);
           }}

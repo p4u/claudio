@@ -1404,9 +1404,7 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .as_str()
         .unwrap()
         .to_owned();
-    let shell = |parent: Option<&str>| {
-        json!({"host": "local", "cwd": dir, "rows": 24, "cols": 80, "parent": parent})
-    };
+    let shell = |parent: Option<&str>| json!({"host": "local", "cwd": dir, "rows": 24, "cols": 80, "parent": parent});
 
     // `parent` must name a claude session: an unknown one is no session, a terminal is refused.
     let stray = uuid::Uuid::new_v4().to_string();
@@ -1423,12 +1421,10 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .to_owned();
     // The daemon may report the terminal just before the spawn's record lands; the event
     // that follows it says the parent.
-    let ev = tab
-        .event(
-            "session",
-            |v| v["session"]["id"] == term.as_str() && v["session"]["parent"] == sid.as_str(),
-        )
-        .await;
+    tab.event("session", |v| {
+        v["session"]["id"] == term.as_str() && v["session"]["parent"] == sid.as_str()
+    })
+    .await;
     let err = tab
         .req("session.shell", shell(Some(&term)))
         .await
@@ -1442,10 +1438,9 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .await
         .expect("rename");
     let ev = tab
-        .event(
-            "session",
-            |v| v["session"]["id"] == term.as_str() && v["session"]["name"] == "kept",
-        )
+        .event("session", |v| {
+            v["session"]["id"] == term.as_str() && v["session"]["name"] == "kept"
+        })
         .await;
     assert_eq!(ev["session"]["parent"], sid.as_str());
 
@@ -1455,23 +1450,23 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .await
         .expect("rename");
     let ev = tab
-        .event(
-            "session",
-            |v| v["session"]["id"] == sid.as_str() && v["session"]["name"] == "s",
-        )
+        .event("session", |v| {
+            v["session"]["id"] == sid.as_str() && v["session"]["name"] == "s"
+        })
         .await;
     assert_eq!(ev["session"]["parent"], serde_json::Value::Null);
-    tab.req("session.kill", json!({"sid": sid})).await.expect("kill");
+    tab.req("session.kill", json!({"sid": sid}))
+        .await
+        .expect("kill");
     tab.event("session_removed", |v| v["sid"] == sid.as_str())
         .await;
     tab.req("session.rename", json!({"sid": term, "name": "t"}))
         .await
         .expect("rename");
     let ev = tab
-        .event(
-            "session",
-            |v| v["session"]["id"] == term.as_str() && v["session"]["name"] == "t",
-        )
+        .event("session", |v| {
+            v["session"]["id"] == term.as_str() && v["session"]["name"] == "t"
+        })
         .await;
     assert_eq!(ev["session"]["parent"], serde_json::Value::Null);
 }
