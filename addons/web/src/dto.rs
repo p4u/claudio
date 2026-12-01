@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use super::hub::{HostState, SessionView};
-use claudio_core::proto::{SessionKind, SessionState};
+use claudio_core::proto::{SessionId, SessionKind, SessionState};
 
 /// The documented Session DTO fields, checked by the tests.
 #[cfg(test)]
@@ -13,6 +13,7 @@ pub(crate) const SESSION_FIELDS: &[&str] = &[
     "id",
     "host",
     "kind",
+    "parent",
     "cwd",
     "name",
     "title",
@@ -73,7 +74,9 @@ fn state_name(state: SessionState) -> &'static str {
     }
 }
 
-pub(crate) fn session(view: &SessionView) -> Value {
+/// `parent`: the session `view`'s terminal was opened beside, or None
+/// (docs/web-protocol.md §6, `parent`).
+pub(crate) fn session(view: &SessionView, parent: Option<SessionId>) -> Value {
     let info = &view.info;
     let title = match info.kind {
         SessionKind::Claude => info.title.as_deref(),
@@ -118,6 +121,7 @@ pub(crate) fn session(view: &SessionView) -> Value {
         "id": info.id,
         "host": view.host,
         "kind": kind_name(info.kind),
+        "parent": parent,
         "cwd": info.cwd,
         "name": info.name,
         "title": title,
@@ -199,6 +203,7 @@ mod tests {
     use super::*;
     use claudio_core::proto::{Attention, ClaudeInfo, HostInfo, SessionInfo, Welcome};
     use std::collections::BTreeSet;
+    use uuid::Uuid;
 
     fn info(state: SessionState) -> SessionInfo {
         SessionInfo {
@@ -227,7 +232,10 @@ mod tests {
     fn session_dto_has_exactly_the_documented_fields() {
         let mut view = SessionView::new("local", info(SessionState::NeedsApproval), 5);
         let want: BTreeSet<String> = SESSION_FIELDS.iter().map(|s| s.to_string()).collect();
-        assert_eq!(keys(&session(&view)), want);
+        assert_eq!(keys(&session(&view, None)), want);
+        assert_eq!(session(&view, None)["parent"], Value::Null);
+        let parent = Uuid::new_v4();
+        assert_eq!(session(&view, Some(parent))["parent"], parent.to_string());
         view.info.attention = Some(Attention {
             seq: 1,
             kind: "permission_prompt".into(),
@@ -242,7 +250,7 @@ mod tests {
                 first_party: true,
             },
         });
-        let v = session(&view);
+        let v = session(&view, None);
         assert_eq!(keys(&v), want);
         assert_eq!(v["attention"]["kind"], "permission_prompt");
         assert_eq!(v["attention"]["detail"], Value::Null);
@@ -308,10 +316,14 @@ mod tests {
     #[test]
     fn dormant_is_exited_without_a_pid() {
         let mut view = SessionView::new("local", info(SessionState::Exited), 5);
-        assert_eq!(session(&view)["dormant"], false, "exited, still has a pid");
+        assert_eq!(
+            session(&view, None)["dormant"],
+            false,
+            "exited, still has a pid"
+        );
         view.info.pid = None;
-        assert_eq!(session(&view)["dormant"], true);
+        assert_eq!(session(&view, None)["dormant"], true);
         view.info.state = SessionState::Starting;
-        assert_eq!(session(&view)["dormant"], false);
+        assert_eq!(session(&view, None)["dormant"], false);
     }
 }

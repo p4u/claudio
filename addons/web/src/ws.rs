@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 
 use super::hub::{daemon_error, HubHandle, Out, TabId, TabTx, MAX_TABS};
 use super::input::Decision;
@@ -307,6 +308,9 @@ struct ShellArgs {
     cols: u16,
     #[serde(default)]
     name: Option<String>,
+    /// The claude session the terminal belongs to (docs/web-protocol.md §5).
+    #[serde(default)]
+    parent: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -458,7 +462,9 @@ pub(crate) async fn dispatch(
         "session.spawn" => spawn::spawn_claude(&state.ctx, parse::<SpawnReq>(args)?).await,
         "session.shell" => {
             let a: ShellArgs = parse(args)?;
-            let sid = spawn::spawn_shell(&state.ctx, a.host, a.cwd, a.name, a.rows, a.cols).await?;
+            let sid =
+                spawn::spawn_shell(&state.ctx, a.host, a.cwd, a.name, a.rows, a.cols, a.parent)
+                    .await?;
             Ok(json!({ "sid": sid }))
         }
         "session.respawn" => {

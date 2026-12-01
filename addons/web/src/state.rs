@@ -42,6 +42,10 @@ pub(crate) struct SessionMeta {
     /// compat(v0.10): first-party, still written.
     #[serde(default)]
     pub first_party: bool,
+    /// The claude session a terminal was opened beside (docs/web-protocol.md
+    /// §6, `parent`); `None` for every other session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<SessionId>,
 }
 
 impl SessionMeta {
@@ -52,6 +56,7 @@ impl SessionMeta {
             launch: route.launch,
             proxy: route.legacy.proxy,
             first_party: route.legacy.first_party,
+            parent: None,
         }
     }
 
@@ -153,6 +158,7 @@ pub(crate) fn known_launch(
 mod tests {
     use super::*;
     use claudio_core::app::state::SavedSession;
+    use serde_json::json;
     use std::os::unix::fs::PermissionsExt;
     use uuid::Uuid;
 
@@ -196,6 +202,7 @@ mod tests {
                 launch: None,
                 proxy: Some("work".into()),
                 first_party: true,
+                parent: Some(b),
             },
         );
         s.order = vec![b, a];
@@ -207,6 +214,12 @@ mod tests {
         s.hosts = vec!["z6".into()];
         save(&p, &s).unwrap();
         assert_eq!(load(&p), s);
+        // A file from before `parent` (a session that is not a terminal) loads without it.
+        let id = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
+        let old = json!({"sessions": {id: {"host": "local", "launch": null, "proxy": null, "first_party": false}},
+            "order": [], "layout": {"grid": 1, "panes": [null], "focus": 0}, "hosts": []});
+        std::fs::write(&p, old.to_string()).unwrap();
+        assert_eq!(load(&p).sessions[&id].parent, None);
         let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
         let _ = std::fs::remove_dir_all(&d);

@@ -37,8 +37,8 @@ use claudio_core::client::{Client, Incoming};
 use claudio_core::config::UpdatePolicy;
 use claudio_core::freshness;
 use claudio_core::proto::{
-    ClaudeInfo, GitStatus, LensItem, Msg, SessionEvent, SessionId, SessionInfo, SessionState,
-    Welcome, UPDATE_BUSY,
+    ClaudeInfo, GitStatus, LensItem, Msg, SessionEvent, SessionId, SessionInfo, SessionKind,
+    SessionState, Welcome, UPDATE_BUSY,
 };
 
 pub(crate) type TabId = u64;
@@ -1137,7 +1137,11 @@ impl Hub {
     }
 
     fn snapshot(&self) -> Value {
-        let sessions: Vec<Value> = self.board().into_iter().map(dto::session).collect();
+        let sessions: Vec<Value> = self
+            .board()
+            .into_iter()
+            .map(|v| dto::session(v, self.parent_of(v.info.id)))
+            .collect();
         json!({
             "t": "snapshot",
             "hosts": self.host_list(),
@@ -1207,9 +1211,22 @@ impl Hub {
         }
     }
 
+    /// The session `sid`'s terminal was opened beside: what web-state.json
+    /// says, while that is a claude session (docs/web-protocol.md §6, `parent`).
+    fn parent_of(&self, sid: SessionId) -> Option<SessionId> {
+        self.web.sessions.get(&sid)?.parent.filter(|p| {
+            self.sessions
+                .get(p)
+                .is_some_and(|v| v.info.kind == SessionKind::Claude)
+        })
+    }
+
     fn send_session(&mut self, sid: SessionId) {
         if let Some(view) = self.sessions.get(&sid) {
-            let v = ev("session", json!({ "session": dto::session(view) }));
+            let v = ev(
+                "session",
+                json!({ "session": dto::session(view, self.parent_of(sid)) }),
+            );
             self.send_tabs(&v);
         }
     }
@@ -1489,6 +1506,13 @@ impl Hub {
         if self.sessions.remove(&sid).is_some() {
             if self.web.sessions.remove(&sid).is_some() {
                 self.dirty = true;
+            }
+            // Its terminals are on their own now.
+            for meta in self.web.sessions.values_mut() {
+                if meta.parent == Some(sid) {
+                    meta.parent = None;
+                    self.dirty = true;
+                }
             }
             self.send_tabs(&ev("session_removed", json!({ "sid": sid })));
         }
@@ -2203,7 +2227,7 @@ mod tests {
         assert_eq!(v.state_since, 3);
         apply_event(&mut v, state(SessionState::Working), true, 4);
         assert_eq!(v.info.attention, None);
-        assert_eq!(dto::session(&v)["attention"], Value::Null);
+        assert_eq!(dto::session(&v, None)["attention"], Value::Null);
     }
 
     #[test]
