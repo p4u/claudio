@@ -300,17 +300,6 @@ struct SizeArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShellArgs {
-    host: String,
-    cwd: String,
-    rows: u16,
-    cols: u16,
-    #[serde(default)]
-    name: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RenameArgs {
     sid: SessionId,
     #[serde(default)]
@@ -457,8 +446,7 @@ pub(crate) async fn dispatch(
         }
         "session.spawn" => spawn::spawn_claude(&state.ctx, parse::<SpawnReq>(args)?).await,
         "session.shell" => {
-            let a: ShellArgs = parse(args)?;
-            let sid = spawn::spawn_shell(&state.ctx, a.host, a.cwd, a.name, a.rows, a.cols).await?;
+            let sid = spawn::spawn_shell(&state.ctx, parse(args)?).await?;
             Ok(json!({ "sid": sid }))
         }
         "session.respawn" => {

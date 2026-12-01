@@ -444,8 +444,43 @@ the right shows once there is scrollback.
 | `Enter` | APP | Type into the focused terminal |
 | `Esc` | APP | Close the open panel |
 
-Everything else is a button, the palette (`k`) or a menu: rename, restart, kill, terminal tab,
-history, addon panels (proxy stats), snippets, extensions, hosts, settings.
+Everything else is a button, the palette (`k`) or a menu (below): rename, restart, kill, terminal
+tab, history, addon panels (proxy stats), snippets, extensions, hosts, settings.
+
+### Menus
+
+- **Main menu** (`☰ Menu`, top bar): everything that is not about one session, in submenus.
+  Sessions (new claude session, new terminal, search, the next one that needs you, snippets),
+  View (board, panes, fill the window, the rail's order and icons, text size), Hosts (each host's
+  panel, Add a host), Extensions, their actions, addon panels, Environment variables, Settings,
+  the palette, the keys, Sign out.
+- **A session's menu**: right-click its rail card, its board row or its pane header, or press the
+  context-menu key (`Shift+F10`) on a focused card or row. Open, open in a pane, compose a prompt,
+  its terminals, the reader, changes, history, info and addon stats, its environment variables,
+  copy (folder, branch, conversation id, session id), rename, restart (resume or new), close the
+  pane, stop. Right-clicking inside a terminal keeps the browser's own menu (Copy, Paste).
+- The keyboard: `↓` `↑` `Home` `End` move, `→` or `Enter` opens a submenu, `←` goes back, `Enter`
+  runs, `Esc` closes and gives the focus back. While a menu is open no app key runs.
+
+### A session's terminals
+
+A terminal opened beside a claude session (`Alt+c`, "Terminal beside", the menu's Terminals)
+belongs to it: the rail lists it under that session, not as a session of its own. The session's
+card and pane header show a `$ n ▾` button; it lists them (a click opens one in the focused pane)
+and opens another. A terminal is on its own again once its session is gone, and one started from
+the wizard (`t`) always is. The board still shows every terminal as a row.
+
+### Copy and paste
+
+| Key | In a terminal |
+|---|---|
+| select with the mouse | copied when the button is released, also outside the pane; trailing blanks and the empty rows a drag went past are left out |
+| `Ctrl+Shift+C`, `Ctrl+Insert`, `Cmd+C` (Mac) | copy the selection |
+| `Ctrl+C` | copy while something is selected (then it is unselected); with nothing selected it is the interrupt, as always |
+| `Ctrl+V`, `Ctrl+Shift+V`, `Shift+Insert`, `Cmd+V` (Mac) | paste (bracketed when the program asks for it) |
+
+`Ctrl+V` in APP mode (no text field focused) pastes into the focused pane's terminal. A copy the
+browser refuses says so once. Pasting needs no clipboard permission: it is the browser's own paste.
 
 ### The TUI's keys, anywhere
 
@@ -491,14 +526,14 @@ Rust test in `addons/web/tests/web.rs`; rows without an automated test say how t
 | Sessions on many hosts | wizard host list | the top bar's Hosts menu (one row per host), host panel, Add host… | `hosts.list`, `hosts.candidates`, `hosts.connect`, `hosts.disconnect` | `web_hosts_report_daemon_features`; ssh hosts: manual check on a real host |
 | SSH agent forwarding | `Alt+f` in the wizard's Where step | host panel "SSH agent" row; "Forward my SSH agent" in Add host and the wizard's "Another host…" | `hosts.forward_agent`, Host `forward_agent` | `the host panel switches ssh agent forwarding for a remote host`; `the wizard sends the agent choice before it connects a typed host`; `web_forward_agent_reconnects_a_connected_host_and_keeps_its_sessions`; `web_forwarded_agent_reaches_terminals_through_the_relay` |
 | Terminal panes (1, 2, 4) | `Alt+←/→` | pane grid buttons, `1`-`4`, drag a card | `session.attach`, `session.detach`, `session.resize`, `layout.save` | `a pane shows the terminal and typed keys echo`; `web_attach_snapshot_input_and_resize`; `web_two_tabs_share_one_attach` |
-| Terminal tabs | `Alt+c` | `t`, "Terminal beside" in a pane | `session.shell` | `a terminal tab runs echo ok`; `web_session_lifecycle_shell_rename_kill` |
+| Terminal tabs | `Alt+c` | `t`, "Terminal beside" in a pane or a session's menu; the rail nests them under their session (`$ n ▾`) | `session.shell` (`parent`) | `a terminal tab runs echo ok`; `a terminal opened beside a session is listed under it, and its dropdown goes to it`; `web_session_lifecycle_shell_rename_kill`; `web_shell_belongs_to_the_session_it_was_opened_beside` |
 | New-session wizard: dirs | `Alt+n` (typed `~/`, `/` browse) | `n`: the folder combobox (recent folders, typed `~/`, `/` navigation), "Browse folders…" | `fs.list`, `fs.projects`, `session.spawn` | `the wizard starts a session in a chosen dir`; `typing ~/ lists the home folders; typing filters, Tab enters, Backspace goes up`; `Enter on use picks the folder and focuses Start; Enter again starts there` |
 | Wizard: find a conversation | `Alt+n`: "Search conversations for …" row | "Find a conversation…" | `search`, `session.spawn` (`resume`) | `Find a conversation fills the wizard and starts it with resume`; `a hit whose conversation is live focuses that session and closes the wizard` |
 | Wizard: resume | `Alt+n` resume list | "Conversation" field | `claude.sessions`, `session.spawn` (`resume`) | `web_reader_and_search_read_a_fixture_transcript`; `search finds a fixture conversation` |
 | Wizard: launch options (proxy profile) | wizard proxy choice | one select per launch option group ("Proxy") | `addons.list`, `session.spawn` (`launch`) | `web_spawn_keeps_proxy_and_plugin_secrets_out_of_the_browser`; `the wizard starts a session in a chosen dir` |
 | Wizard: launch flags (first-party) | wizard checkbox | one checkbox per labelled flag ("First-party session") | `session.spawn` (`launch.flags`) | `web_addons_ops_refuse_unknown_addons_and_bad_args` (the rule); the UI box: manual check |
 | Opening prompt | wizard prompt | "Opening prompt" | `session.spawn` (`prompt`) | `web_opening_prompt_is_pasted_after_bracketed_paste_mode` |
-| Rename | `Alt+r` | pencil in the pane header | `session.rename` | `rename, kill and restart a session` |
+| Rename | `Alt+r` | pencil in the pane header, a session's menu | `session.rename` | `rename, kill and restart a session`; `right click on a card opens its menu; rename and stop run from it, Escape closes it` |
 | Stop (kill) | `Alt+x` | the stop icon `⏻` in the pane header (asks) | `session.kill` | `rename, kill and restart a session` |
 | Restart (resume / new) | `Alt+e` | Restart / New conversation (asks) | `session.respawn` | `rename, kill and restart a session`; `web_respawn_without_a_known_proxy_asks` |
 | Approve / deny a prompt | (type in the session) | Enter / Esc in the pane header or the board row | `session.approve` | `a permission prompt shows its text and Approve resolves it`; `an elicitation row waits for you but offers no Approve`; `web_approve_is_guarded_by_state_kind_and_seq` |

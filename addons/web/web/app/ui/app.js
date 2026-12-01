@@ -3,7 +3,7 @@ import { effect } from '@preact/signals';
 import { model, mode, setMode, banner, selected, focused, conn, serverInfo, onServerEvent } from '../store.js';
 import { footerStats } from '../model.js';
 import { railOrder } from '../railview.js';
-import { appAction, isLeaveTerminal, tuiBinding, describeKey } from '../keymap.js';
+import { appAction, isLeaveTerminal, tuiBinding, describeKey, pasteKey, isMacPlatform } from '../keymap.js';
 import { overlay, defineAction, runAction } from '../palette.js';
 import { settings, updateSettings } from '../settings.js';
 import { planLayout, stageFloor } from '../layout.js';
@@ -44,6 +44,7 @@ import { HostPanel, installHosts } from './hosts.js';
 import { drawer, showBoard, boardShown, setGridSize, focusPane, openSession, openAndEnter, trackRemoved, ProxyChooserHost, renameSession, killSession, restartSession, openTerminalTab } from './session-actions.js';
 import { keyCheck, keyCheckLog } from './key-check.js';
 import './capture.js';
+import { MenuHost, menuOpen } from './menu.js';
 
 export { glyphFor, Glyph, ago };
 
@@ -105,6 +106,7 @@ export function App() {
       : o === 'env' ? html`<${EnvDialog} />` : null}
     <${PanelHost} /><${ChecklistHost} /><${ProxyChooserHost} /><${Modal} />
     <${InfoPopover} />
+    <${MenuHost} />
     <div class="toasts" aria-live="polite"><${ClaudeToastList} /><${ToastList} /></div>`;
 }
 
@@ -193,6 +195,8 @@ export function installFocusModel() {
       keyCheckLog.value = describeKey(ev);
       return;
     }
+    // An open menu has the keyboard: its own handler moves, runs and closes (menu.js).
+    if (menuOpen()) return;
     // TUI parity keys: before xterm and the browser see them, in a terminal or out of it.
     const tui = modal.value ? null : tuiBinding(ev);
     if (tui) {
@@ -210,6 +214,13 @@ export function installFocusModel() {
       }
       return;
     }
+    // A paste with nothing to type into goes to the focused pane's terminal: the keyboard moves
+    // there before the browser pastes, so the paste lands in it (no clipboard permission needed).
+    if (pasteKey(ev, { mac: isMacPlatform(navigator.userAgent) }) && !isTyping(document.activeElement)
+      && !(overlay.value !== null || modal.value !== null || checklistOpen() || panelOpen.value !== null)
+      && focused.value && focusTerminal(focused.value)) return;
+    // Arrows on a menu button open its menu (its own handler); they are not the rail's.
+    if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && ev.target instanceof Element && ev.target.closest('[aria-haspopup="menu"]')) return;
     // Enter on a focused button, row or summary activates it; it is not "type into the terminal".
     if (ev.key === 'Enter' && ev.target instanceof Element && ev.target.closest('button, a, summary, [role="button"], [role="row"]')) return;
     const ctx = { typing: isTyping(document.activeElement), overlay: overlay.value !== null || modal.value !== null || checklistOpen() || panelOpen.value !== null };

@@ -1390,6 +1390,88 @@ async fn web_two_tabs_share_one_attach() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
+    let h = ManagerHarness::new();
+    write_web_fake_claude(&h, false);
+    let dir = h.dirs[0].clone();
+    let web = Web::start_with(h, &[], |_| {});
+    let cookie = web.login();
+    let mut tab = Tab::open(&web, &cookie).await;
+    tab.connected("local").await;
+    let spawn =
+        json!({"host": "local", "cwd": dir, "rows": 24, "cols": 80, "launch": {"pick": "direct"}});
+    let sid = tab.req("session.spawn", spawn).await.expect("spawn")["sid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let shell = |parent: Option<&str>| json!({"host": "local", "cwd": dir, "rows": 24, "cols": 80, "parent": parent});
+
+    // `parent` must name a claude session: an unknown one is no session, a terminal is refused.
+    let stray = uuid::Uuid::new_v4().to_string();
+    assert_eq!(
+        tab.req("session.shell", shell(Some(&stray))).await,
+        Err("no such session".to_owned())
+    );
+    let term = tab
+        .req("session.shell", shell(Some(&sid)))
+        .await
+        .expect("shell")["sid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The daemon may report the terminal just before the spawn's record lands; the event
+    // that follows it says the parent.
+    tab.event("session", |v| {
+        v["session"]["id"] == term.as_str() && v["session"]["parent"] == sid.as_str()
+    })
+    .await;
+    let err = tab
+        .req("session.shell", shell(Some(&term)))
+        .await
+        .unwrap_err();
+    assert!(err.starts_with("bad request: parent"), "{err}");
+    // A restart keeps it under its session.
+    let respawn = json!({"sid": term, "fresh": false, "rows": 24, "cols": 80});
+    let again = tab.req("session.respawn", respawn).await.expect("respawn")["sid"].clone();
+    assert_eq!(again, term.as_str());
+    tab.req("session.rename", json!({"sid": term, "name": "kept"}))
+        .await
+        .expect("rename");
+    let ev = tab
+        .event("session", |v| {
+            v["session"]["id"] == term.as_str() && v["session"]["name"] == "kept"
+        })
+        .await;
+    assert_eq!(ev["session"]["parent"], sid.as_str());
+
+    // A session the web did not start beside another has no parent, and a terminal is on its
+    // own once its session is gone.
+    tab.req("session.rename", json!({"sid": sid, "name": "s"}))
+        .await
+        .expect("rename");
+    let ev = tab
+        .event("session", |v| {
+            v["session"]["id"] == sid.as_str() && v["session"]["name"] == "s"
+        })
+        .await;
+    assert_eq!(ev["session"]["parent"], serde_json::Value::Null);
+    tab.req("session.kill", json!({"sid": sid}))
+        .await
+        .expect("kill");
+    tab.event("session_removed", |v| v["sid"] == sid.as_str())
+        .await;
+    tab.req("session.rename", json!({"sid": term, "name": "t"}))
+        .await
+        .expect("rename");
+    let ev = tab
+        .event("session", |v| {
+            v["session"]["id"] == term.as_str() && v["session"]["name"] == "t"
+        })
+        .await;
+    assert_eq!(ev["session"]["parent"], serde_json::Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn web_session_lifecycle_shell_rename_kill() {
     let h = ManagerHarness::new();
     write_web_fake_claude(&h, false);

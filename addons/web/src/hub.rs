@@ -1137,7 +1137,8 @@ impl Hub {
     }
 
     fn snapshot(&self) -> Value {
-        let sessions: Vec<Value> = self.board().into_iter().map(dto::session).collect();
+        let dto = |v| dto::listed(v, &self.web, &self.sessions);
+        let sessions: Vec<Value> = self.board().into_iter().map(dto).collect();
         json!({
             "t": "snapshot",
             "hosts": self.host_list(),
@@ -1209,7 +1210,8 @@ impl Hub {
 
     fn send_session(&mut self, sid: SessionId) {
         if let Some(view) = self.sessions.get(&sid) {
-            let v = ev("session", json!({ "session": dto::session(view) }));
+            let s = dto::listed(view, &self.web, &self.sessions);
+            let v = ev("session", json!({ "session": s }));
             self.send_tabs(&v);
         }
     }
@@ -1391,7 +1393,7 @@ impl Hub {
         prompt: Option<(String, (u16, u16))>,
         reply: Reply<()>,
     ) {
-        self.web.sessions.insert(sid, meta.clone());
+        self.web.record(sid, meta.clone());
         let prompt = prompt.map(|(text, size)| (PendingPrompt::new(text, Instant::now()), size));
         if self.sessions.get(&sid).is_some_and(|v| v.host == host) {
             self.apply_spawn(sid, meta, prompt);
@@ -1487,9 +1489,7 @@ impl Hub {
 
     fn remove_view(&mut self, sid: SessionId) {
         if self.sessions.remove(&sid).is_some() {
-            if self.web.sessions.remove(&sid).is_some() {
-                self.dirty = true;
-            }
+            self.dirty |= self.web.forget(sid);
             self.send_tabs(&ev("session_removed", json!({ "sid": sid })));
         }
     }
@@ -2203,7 +2203,7 @@ mod tests {
         assert_eq!(v.state_since, 3);
         apply_event(&mut v, state(SessionState::Working), true, 4);
         assert_eq!(v.info.attention, None);
-        assert_eq!(dto::session(&v)["attention"], Value::Null);
+        assert_eq!(dto::session(&v, None)["attention"], Value::Null);
     }
 
     #[test]

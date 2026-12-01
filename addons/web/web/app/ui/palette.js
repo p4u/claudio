@@ -16,7 +16,7 @@ const quiet = (p) => p.catch(() => {});
 
 // Ends this browser's sign-in (POST /api/logout), then reloads: the page shows its login (the
 // password form, or the card that asks for the URL `claudio web` printed).
-async function signOut() {
+export async function signOut() {
   try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* reload anyway */ }
   location.reload();
 }

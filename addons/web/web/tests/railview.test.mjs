@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyModel, applySnapshot } from '../app/model.js';
-import { heat, idleFor, railView, railOrder } from '../app/railview.js';
+import { heat, idleFor, railView, railOrder, terminalsByParent, parentOf } from '../app/railview.js';
 
 const NOW = 1_000_000;
 const S = (id, o = {}) => ({ id, host: 'local', kind: 'claude', cwd: '/w/a', label: id, state: 'idle', created_at: 1, state_since: NOW, ...o });
@@ -76,4 +76,22 @@ test('host mode nests folders with two sessions or more under their host', () =>
   assert.deepEqual(v.hosts.map((h) => [h.host, ids(h.singles), h.repos.map((g) => [g.cwd, ids(g.sessions)])]), [
     ['local', ['c'], [['/w/x', ['a', 'b']]]], ['z6', ['d'], []],
   ]);
+});
+
+test('a terminal opened beside a claude session is listed under it, not on its own', () => {
+  const m = model([
+    S('c', { state_since: NOW - 10 }),
+    S('t1', { kind: 'shell', parent: 'c' }),
+    S('t2', { kind: 'shell', parent: 'c', state: 'exited' }),
+    S('free', { kind: 'shell' }), // a terminal of its own
+    S('orphan', { kind: 'shell', parent: 'gone' }), // its session is gone: on its own
+    S('t3', { kind: 'shell', parent: 'free' }), // a parent that is not a claude session: on its own
+  ], ['c', 't1', 't2', 'free', 'orphan', 't3']);
+  assert.deepEqual(ids(railOrder(m, 'host', NOW)), ['c', 'free', 'orphan', 't3']);
+  assert.deepEqual(ids(railOrder(m, 'recent', NOW)).sort(), ['c', 'free', 'orphan', 't3']);
+  const v = railView(m, 'host', NOW);
+  assert.deepEqual(v.hosts[0].singles.length + v.hosts[0].repos.flatMap((g) => g.sessions).length, 4);
+  assert.deepEqual([...terminalsByParent(m)].map(([p, ts]) => [p, ids(ts)]), [['c', ['t1', 't2']]]);
+  assert.equal(parentOf(m, m.sessions.t1).id, 'c');
+  assert.equal(parentOf(m, m.sessions.orphan), null);
 });

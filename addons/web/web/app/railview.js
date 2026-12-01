@@ -13,6 +13,28 @@ export const SORT_TIP = {
 
 const MIN = 60, HOUR = 3600, DAY = 86400;
 
+// A terminal opened beside a claude session belongs to it: the rail lists it under that session
+// (the card's terminals button), not as a session of its own.
+export const parentOf = (model, s) => {
+  const p = s.kind === 'shell' && s.parent ? model.sessions[s.parent] : null;
+  return p && p.kind === 'claude' ? p : null;
+};
+
+// parent sid -> its terminals, in the drag order.
+export function terminalsByParent(model) {
+  const out = new Map();
+  for (const s of orderedSessions(model)) {
+    const p = parentOf(model, s);
+    if (!p) continue;
+    if (!out.has(p.id)) out.set(p.id, []);
+    out.get(p.id).push(s);
+  }
+  return out;
+}
+
+// The sessions the rail lists: every one but the terminals that belong to a session.
+const listed = (model) => orderedSessions(model).filter((s) => !parentOf(model, s));
+
 // A session is live while it works or asks you something.
 export const isLive = (s) => s.state !== 'unknown' && ['working', 'waiting'].includes(stateClass(s));
 
@@ -84,7 +106,7 @@ function byProject(sessions, nowSec) {
 // sessions listed on their own (a folder with one session, as host mode does):
 // { mode, singles: Session[], groups: [{ key, title, path?, sessions }] }.
 export function railView(model, mode, nowSec) {
-  const all = orderedSessions(model);
+  const all = listed(model);
   switch (mode) {
     case 'recent': return { mode, singles: [], groups: buckets(all, RECENT, nowSec) };
     case 'status': return { mode, singles: [], groups: buckets(all, STATUS, nowSec) };
@@ -102,8 +124,9 @@ export function railView(model, mode, nowSec) {
 
 // The order of rail arrows, Alt+digit jumps and the strip: the drag order in host mode (as
 // before, the TUI's rail order), else the order the rail draws.
+// A session's terminals are not in it: the rail lists them under that session.
 export function railOrder(model, mode, nowSec) {
-  if (!SORT_MODES.includes(mode) || mode === 'host') return orderedSessions(model);
+  if (!SORT_MODES.includes(mode) || mode === 'host') return listed(model);
   const v = railView(model, mode, nowSec);
   return [...v.singles, ...v.groups.flatMap((g) => g.sessions)];
 }

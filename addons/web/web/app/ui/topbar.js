@@ -6,6 +6,7 @@ import { overlay } from '../palette.js';
 import { openHostPanel, MiniBar } from './hosts.js';
 import { Segments } from './segments.js';
 import { updateOffered } from './claude.js';
+import { MainMenuButton } from './main-menu.js';
 
 const CONN = { open: 'live', connecting: 'connecting', closed: 'offline' };
 
@@ -101,6 +102,7 @@ export function Topbar() {
   const attn = attentionCount(m);
   return html`<header class="topbar">
     <div class="logo">claudi<span class="logo-accent">o</span></div>
+    <${MainMenuButton} />
     <${HostsMenu} hosts=${hosts} />
     <div class="topbar-spacer"></div>
     <${Segments} s=${focused.value ? m.sessions[focused.value] : null} testid="topbar-segments" />
