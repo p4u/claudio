@@ -131,3 +131,33 @@ export function describeKey(ev) {
   const b = terminalBytes(ev);
   return b === null ? `${head} → goes to the page` : `${head} → sent to the session: ${escapeBytes(b)}`;
 }
+
+// ---- the clipboard keys of a terminal ----
+// xterm.js treats Ctrl+C and Ctrl+V as control characters for the session and cancels the key for
+// the browser, so nothing would be copied or pasted; the app decides (term.js). Shift+Insert,
+// Ctrl+Shift+V and Cmd+V leave xterm untouched, and the browser already pastes for them.
+export const isMacPlatform = (ua = '') => /Mac|iPhone|iPad/.test(ua);
+
+// Ctrl+Shift+C, Ctrl+Insert and (on a Mac) Cmd+C copy. Ctrl+C copies only while something is
+// selected (`selected`): with nothing selected it stays the terminal's interrupt.
+export function copyKey(ev, { mac = false, selected = false } = {}) {
+  if (ev.type !== 'keydown' || ev.altKey || ev.repeat) return false;
+  if (ev.code === 'Insert') return ev.ctrlKey && !ev.shiftKey && !ev.metaKey;
+  if (ev.code !== 'KeyC') return false;
+  if (ev.metaKey) return mac && !ev.ctrlKey;
+  return ev.ctrlKey && (ev.shiftKey || selected);
+}
+
+// Ctrl+V, Ctrl+Shift+V, Shift+Insert and (on a Mac) Cmd+V.
+export function pasteKey(ev, { mac = false } = {}) {
+  if (ev.type !== 'keydown' || ev.altKey) return false;
+  if (ev.code === 'Insert') return ev.shiftKey && !ev.ctrlKey && !ev.metaKey;
+  if (ev.code !== 'KeyV') return false;
+  if (ev.metaKey) return mac && !ev.ctrlKey;
+  return ev.ctrlKey;
+}
+
+// The keyboard's context-menu key, or Shift+F10 (Windows).
+export function contextKey(ev) {
+  return ev.type === 'keydown' && !ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'ContextMenu' || (!!ev.shiftKey && ev.key === 'F10'));
+}

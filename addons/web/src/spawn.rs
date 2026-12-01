@@ -297,15 +297,30 @@ pub(crate) async fn spawn_claude(ctx: &SpawnCtx, req: SpawnReq) -> Result<Value,
     Ok(json!({ "sid": sid }))
 }
 
-pub(crate) async fn spawn_shell(
-    ctx: &SpawnCtx,
+/// `session.shell`'s arguments (docs/web-protocol.md §5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ShellReq {
     host: String,
     cwd: String,
-    name: Option<String>,
     rows: u16,
     cols: u16,
+    #[serde(default)]
+    name: Option<String>,
+    /// The claude session the terminal belongs to.
+    #[serde(default)]
     parent: Option<Uuid>,
-) -> Result<SessionId, String> {
+}
+
+pub(crate) async fn spawn_shell(ctx: &SpawnCtx, req: ShellReq) -> Result<SessionId, String> {
+    let ShellReq {
+        host,
+        cwd,
+        rows,
+        cols,
+        name,
+        parent,
+    } = req;
     check_cwd(&cwd)?;
     check_size(rows, cols)?;
     let name = check_name(name.as_deref())?;

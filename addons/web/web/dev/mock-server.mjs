@@ -46,7 +46,7 @@ function session(id, o) {
     model: 'opus', context_tokens: 82000, output_tokens: 12000, turns: 7, branch: 'main',
     git: { head: 'main', detached: false, upstream: true, ahead: 0, behind: 0, staged: 0, unstaged: 0, untracked: 0, conflicts: 0 },
     created_at: now() - 3600, pid: 4242, dormant: false, launch: { known: true, choice: null }, segments: [],
-    ephemeral: false, prompt_pending: false, ...o,
+    ephemeral: false, prompt_pending: false, parent: null, ...o,
   };
 }
 
@@ -100,7 +100,7 @@ function seed() {
   add(session(ids.working, { label: 'parser', cwd: '/home/dev/parser', branch: 'refactor/lexer', launch: proxied('work'), segments: proxySegments('work'), state: 'working', state_since: now() - 8, context_tokens: 151000,
     git: { head: 'refactor/lexer', detached: false, upstream: false, ahead: 0, behind: 0, staged: 0, unstaged: 6, untracked: 2, conflicts: 0 } }));
   add(session(ids.idle, { label: 'infra', host: 'z6', cwd: '/srv/infra', branch: 'main', state: 'idle', state_since: now() - 1800, model: 'sonnet', launch: proxied('work', true), segments: proxySegments('work') }));
-  add(session(ids.shell, { kind: 'shell', label: 'term', cwd: '/home/dev/claudio', state: 'idle', model: null, branch: null, git: null, claude_session_id: null, context_tokens: null, turns: null, output_tokens: null }));
+  add(session(ids.shell, { kind: 'shell', label: 'term', cwd: '/home/dev/claudio', state: 'idle', parent: ids.input, model: null, branch: null, git: null, claude_session_id: null, context_tokens: null, turns: null, output_tokens: null }));
 }
 // MOCK_MANY=1: a crowded list (14 more sessions: repo pairs, singles, a fresh idle one, one that
 // finished after work, a 3-day and a 12-day old one) to look at the rail with 12+ sessions.
@@ -289,7 +289,7 @@ function launchOf(sel) {
 function newSession(h, kind, a) {
   const id = uuid();
   const s = session(id, {
-    host: h.name, kind, cwd: a.cwd, name: a.name ?? null,
+    host: h.name, kind, cwd: a.cwd, name: a.name ?? null, parent: kind === 'shell' ? a.parent ?? null : null,
     label: a.name ?? (kind === 'shell' ? 'term' : a.cwd.split('/').filter(Boolean).pop() ?? a.cwd),
     state: 'starting', state_since: now(), created_at: now(), model: null, context_tokens: null, turns: null, output_tokens: null,
     branch: null, git: null, claude_session_id: null, prompt_pending: !!a.prompt, ...launchOf(a.launch),

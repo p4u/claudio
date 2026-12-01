@@ -4,6 +4,7 @@
 // docs/web-protocol.md §5); the dialog lists when it opens (or its connection does) and after
 // each of its writes.
 import { html } from 'htm/preact';
+import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { model, focused, conn, reqQuiet } from '../store.js';
 import { overlay, register } from '../palette.js';
@@ -13,6 +14,14 @@ import { nameNote, normalizeValue, scopeArgs, valueRows } from '../env.js';
 // The last write still in flight: a list waits for it, so a dialog reopened right after an
 // edit (Escape saves on blur) never lists the old value.
 let writing = Promise.resolve();
+
+// The session the dialog's "This session" is about when a session's menu opened it; else the
+// focused pane's.
+const envTarget = signal(null);
+export function openEnv(sid = null) {
+  envTarget.value = sid;
+  overlay.value = 'env';
+}
 
 export function installEnv() {
   register({ id: 'environment', group: 'App', title: 'Environment variables', keys: 'Alt+,', run: () => { overlay.value = 'env'; } });
@@ -33,7 +42,8 @@ function Row({ v, onSave, onDelete }) {
 }
 
 export function EnvDialog() {
-  const s = model.value.sessions[focused.value];
+  const s = model.value.sessions[envTarget.value ?? focused.value];
+  useEffect(() => () => { envTarget.value = null; }, []);
   const claude = s && s.kind === 'claude' ? s : null;
   const [tab, setTab] = useState('global');
   const [cat, setCat] = useState({ vars: [], refused: [] });

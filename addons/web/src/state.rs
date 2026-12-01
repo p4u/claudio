@@ -101,6 +101,26 @@ impl Layout {
 }
 
 impl WebState {
+    /// Record a spawn of `sid`; a respawn (no `parent` of its own) keeps the
+    /// parent it had.
+    pub(crate) fn record(&mut self, sid: SessionId, mut meta: SessionMeta) {
+        if meta.parent.is_none() {
+            meta.parent = self.sessions.get(&sid).and_then(|m| m.parent);
+        }
+        self.sessions.insert(sid, meta);
+    }
+
+    /// Forget session `sid`: its record, and the parent of the terminals that
+    /// belonged to it (on their own now). Whether anything changed.
+    pub(crate) fn forget(&mut self, sid: SessionId) -> bool {
+        let mut changed = self.sessions.remove(&sid).is_some();
+        for meta in self.sessions.values_mut().filter(|m| m.parent == Some(sid)) {
+            meta.parent = None;
+            changed = true;
+        }
+        changed
+    }
+
     /// Forget the records of `host`'s sessions that `listed` (the daemon's
     /// list) does not name: they ended while no web was watching. Whether
     /// any went.

@@ -12,6 +12,7 @@ import { settings } from '../settings.js';
 import { ApproveButtons } from './approve.js';
 import { SessionActions, dropSession, focusPane, resumeSession, closePane } from './session-actions.js';
 import { SID_TYPE } from './rail.js';
+import { openSessionMenu, TerminalsButton } from './session-menu.js';
 
 export { drawer, openDrawer } from './session-actions.js';
 
@@ -53,9 +54,10 @@ function PaneSession({ s, i, focus }) {
   const foreign = !!(att && att.foreign);
   const dims = att ? ` · ${att.cols}×${att.rows}` : '';
   return html`
-    <header class="pane-head">
+    <header class="pane-head" onContextMenu=${(e) => { if (!e.target.closest('button, a')) openSessionMenu(s, { e }); }}>
       <span class="pane-no">${i + 1}</span><${Glyph} s=${s} />
-      <span class="pane-title" title=${`${s.label}${dims}`}>${s.label}</span>
+      <span class="pane-title" title=${`${s.label}${dims} · right-click for its menu`}>${s.label}</span>
+      <${TerminalsButton} s=${s} />
       ${s.host !== 'local' ? html`<span class="chip">${s.host}</span>` : null}
       <${Branch} s=${s} />
       ${foreign ? html`<span class="badge badge-foreign" data-testid="foreign-size" onClick=${() => { focusPane(i); setTimeout(() => refitTerminal(s.id), 0); }} title=${`Another client set this terminal to ${att.cols}x${att.rows}${fit ? `; this pane fits ${fit.cols}x${fit.rows}` : ''}. Click here to take over its size.`}>PTY ${att.cols}×${att.rows}</span>` : null}

@@ -1434,6 +1434,20 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .await
         .unwrap_err();
     assert!(err.starts_with("bad request: parent"), "{err}");
+    // A restart keeps it under its session.
+    let respawn = json!({"sid": term, "fresh": false, "rows": 24, "cols": 80});
+    let again = tab.req("session.respawn", respawn).await.expect("respawn")["sid"].clone();
+    assert_eq!(again, term.as_str());
+    tab.req("session.rename", json!({"sid": term, "name": "kept"}))
+        .await
+        .expect("rename");
+    let ev = tab
+        .event(
+            "session",
+            |v| v["session"]["id"] == term.as_str() && v["session"]["name"] == "kept",
+        )
+        .await;
+    assert_eq!(ev["session"]["parent"], sid.as_str());
 
     // A session the web did not start beside another has no parent, and a terminal is on its
     // own once its session is gone.

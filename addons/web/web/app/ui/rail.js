@@ -10,9 +10,11 @@ import { moveBefore } from '../panes.js';
 import { HostChip, attentionCount } from './topbar.js';
 import { stateClass } from '../queue.js';
 import { Glyph, ago, now, tone, STATE_NAME } from './glyph.js';
-import { infoProps } from './info.js';
+import { infoProps, hideInfo } from './info.js';
 import { mergeHandlers } from '../props.js';
 import { openSession, openAndEnter } from './session-actions.js';
+import { openSessionMenu, TerminalsButton } from './session-menu.js';
+import { contextKey } from '../keymap.js';
 
 export const SID_TYPE = 'application/x-claudio-sid';
 const dropMark = signal(null); // {sid, after}
@@ -72,11 +74,17 @@ function dragProps(s, mark) {
   };
 }
 
-// Enter opens the session and puts the keyboard in its terminal; Space only opens it.
+// Enter opens the session and puts the keyboard in its terminal; Space only opens it; the
+// context-menu key (or Shift+F10) opens its menu.
 const cardKeys = (s) => (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); openAndEnter(s.id); }
+  if (e.target !== e.currentTarget) return; // its terminals button
+  if (contextKey(e)) { e.preventDefault(); hideInfo(); openSessionMenu(s, { el: e.currentTarget }); }
+  else if (e.key === 'Enter') { e.preventDefault(); openAndEnter(s.id); }
   else if (e.key === ' ') { e.preventDefault(); openSession(s.id); }
 };
+
+// A right click opens the session's menu at the pointer.
+const cardMenu = (s) => (e) => { hideInfo(); openSessionMenu(s, { e }); };
 
 // The row that has the keyboard: the session of the focused pane (the rail's own pick when no pane shows one).
 const pickedSid = () => focused.value ?? selected.value;
@@ -101,10 +109,10 @@ function SessionCard({ s, multiHost }) {
   const multi = model.value.layout.panes.length > 1;
   return html`<div class="card" role="button" tabindex="0" data-testid="session-card" data-sid=${s.id} data-shown=${shown} data-pane=${pane >= 0 && multi ? pane + 1 : null} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)} data-heat=${heat(s, t)}
     data-fresh=${!!fresh.value[s.id]} data-drop=${mark} data-selected=${selected.value === s.id} aria-current=${current}
-    onClick=${() => openSession(s.id)} onKeyDown=${cardKeys(s)} ...${mergeHandlers(dragProps(s), infoProps(s))}>
+    onClick=${() => openSession(s.id)} onKeyDown=${cardKeys(s)} onContextMenu=${cardMenu(s)} ...${mergeHandlers(dragProps(s), infoProps(s))}>
     <${Glyph} s=${s} /><span class="card-label">${s.label}</span>
     ${s.dormant ? html`<span class="chip chip-quiet">dormant</span>` : null}
-    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}<span class="card-age" title=${ageTip(s, t)}>${ago(s.state_since, now.value)}</span>
+    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}<${TerminalsButton} s=${s} /><span class="card-age" title=${ageTip(s, t)}>${ago(s.state_since, now.value)}</span>
   </div>`;
 }
 
@@ -119,7 +127,7 @@ function RailStrip({ all }) {
       return html`<button type="button" key=${s.id} class="strip-card" data-testid="session-card" data-compact="true" data-sid=${s.id} data-state=${s.state} data-class=${stateClass(s)} data-kind=${s.kind} data-tone=${tone(s)} data-heat=${heat(s, nowSec())}
         data-fresh=${!!fresh.value[s.id]} data-drop=${mark} data-selected=${selected.value === s.id} aria-current=${pickedSid() === s.id}
         aria-label=${`${s.label} on ${s.host}${attn ? `: ${attn}` : ''}`}
-        onClick=${() => openSession(s.id)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); openAndEnter(s.id); } }} ...${mergeHandlers(dragProps(s), infoProps(s))}>
+        onClick=${() => openSession(s.id)} onKeyDown=${(e) => { if (contextKey(e)) { e.preventDefault(); openSessionMenu(s, { el: e.currentTarget }); } else if (e.key === 'Enter') { e.preventDefault(); openAndEnter(s.id); } }} onContextMenu=${cardMenu(s)} ...${mergeHandlers(dragProps(s), infoProps(s))}>
         <${Glyph} s=${s} />
       </button>`;
     })}
@@ -154,7 +162,7 @@ export function Rail({ strip = false }) {
   const sort = settings.value.railSort;
   const t = nowSec();
   if (strip) return html`<${RailStrip} all=${railOrder(m, sort, t)} />`;
-  const total = Object.keys(m.sessions).length;
+  const total = railOrder(m, sort, t).length; // a session's terminals are not counted on their own
   const v = railView(m, sort, t);
   const multiHost = Object.keys(m.hosts).filter((n) => m.hosts[n].connected).length > 1;
   return html`<nav class="rail" data-testid="rail" data-sort=${v.mode} aria-label="Sessions">

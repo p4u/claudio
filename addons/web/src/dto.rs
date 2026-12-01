@@ -4,7 +4,10 @@
 
 use serde_json::{json, Value};
 
+use std::collections::HashMap;
+
 use super::hub::{HostState, SessionView};
+use super::state::WebState;
 use claudio_core::proto::{SessionId, SessionKind, SessionState};
 
 /// The documented Session DTO fields, checked by the tests.
@@ -74,8 +77,23 @@ fn state_name(state: SessionState) -> &'static str {
     }
 }
 
-/// `parent`: the session `view`'s terminal was opened beside, or None
-/// (docs/web-protocol.md §6, `parent`).
+/// `view`'s DTO as the tabs get it: with its `parent` (web-state.json's)
+/// while that is a claude session (docs/web-protocol.md §6, `parent`).
+pub(crate) fn listed(
+    view: &SessionView,
+    web: &WebState,
+    views: &HashMap<SessionId, SessionView>,
+) -> Value {
+    let parent = web.sessions.get(&view.info.id).and_then(|m| m.parent);
+    let claude = |p: &SessionId| {
+        views
+            .get(p)
+            .is_some_and(|v| v.info.kind == SessionKind::Claude)
+    };
+    session(view, parent.filter(claude))
+}
+
+/// `parent`: the session `view`'s terminal was opened beside, or None.
 pub(crate) fn session(view: &SessionView, parent: Option<SessionId>) -> Value {
     let info = &view.info;
     let title = match info.kind {

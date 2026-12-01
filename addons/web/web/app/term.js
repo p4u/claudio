@@ -1,12 +1,18 @@
 // xterm.js owned by a pane through a ref: Preact never re-renders what lives in `el`.
 // One handle per mounted pane. OSC 52 clipboard writes are ignored (no clipboard addon) and
 // every link asks before it opens (docs/web-protocol.md §7).
+// The clipboard: a selection is copied when the mouse is released (anywhere, even outside the
+// pane), and by Ctrl+Shift+C, Ctrl+Insert, Cmd+C, or Ctrl+C while something is selected (with
+// nothing selected Ctrl+C stays the interrupt). Ctrl+V pastes (xterm alone would send ^V): the
+// key is left to the browser, whose paste xterm turns into a bracketed paste.
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SearchAddon } from '@xterm/addon-search';
-import { tuiBinding, shiftEnterBytes } from './keymap.js';
+import { tuiBinding, shiftEnterBytes, copyKey, pasteKey, isMacPlatform } from './keymap.js';
+import { copyText, trimSelection } from './clipboard.js';
+import { toast } from './ui/toasts.js';
 import { conn, req, sendInput, onOutput, onServerEvent } from './store.js';
 import { shouldSendResize, resizePolicy } from './panes.js';
 import { confirm } from './ui/modal.js';
@@ -14,6 +20,20 @@ import { createLatexLayer } from './ui/latex-layer.js';
 
 const handles = new Map(); // sid -> handle
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
+const MAC = isMacPlatform(globalThis.navigator?.userAgent ?? '');
+
+// The selection of `term` to the clipboard; a refusal is said once per page.
+let refusedOnce = false;
+async function copySelection(term) {
+  const text = trimSelection(term.getSelection());
+  if (!text) return false;
+  const ok = await copyText(text);
+  if (!ok && !refusedOnce) {
+    refusedOnce = true;
+    toast({ text: 'The browser refused to copy. Use the browser menu (right click) or Ctrl+Shift+C.', level: 'warn' });
+  }
+  return ok;
+}
 
 export function focusTerminal(sid) {
   const h = handles.get(sid);
@@ -215,6 +235,14 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
   // claude's newline is ESC CR, which xterm does not send for Shift.
   term.attachCustomKeyEventHandler((ev) => {
     if (tuiBinding(ev)) return false;
+    // Copy: the app's, never the session's (Ctrl+C with a selection is not an interrupt).
+    if (copyKey(ev, { mac: MAC, selected: term.hasSelection() })) {
+      ev.preventDefault();
+      copySelection(term).then((ok) => { if (ok && !disposed && ev.ctrlKey && !ev.shiftKey) term.clearSelection(); });
+      return false;
+    }
+    // Paste: left to the browser (no preventDefault), whose paste event xterm takes.
+    if (pasteKey(ev, { mac: MAC })) { claim(); return false; }
     if (ev.type === 'keydown' && !MODIFIERS.has(ev.key)) claim();
     const nl = shiftEnterBytes(ev);
     if (!nl) return true;
@@ -229,12 +257,18 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
   const d1 = term.onData((d) => sendInput(sid, d));
   const d2 = term.onBinary((d) => sendInput(sid, Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
 
-  // copy on select: when the pointer is released over a selection
+  // Copy on select: a selection made with the mouse is copied when the button is released, also
+  // when that happens outside the pane (a drag that overshoots).
+  let selecting = false;
+  const startSelect = (e) => { selecting = e.button === 0; };
   const copy = () => {
-    const t = term.getSelection();
-    if (t) navigator.clipboard?.writeText(t).catch(() => {});
+    if (!selecting) return;
+    selecting = false;
+    // xterm ends a drag's selection on the mouseup that follows this pointerup.
+    setTimeout(() => { if (!disposed && term.hasSelection()) copySelection(term); }, 0);
   };
-  el.addEventListener('pointerup', copy);
+  el.addEventListener('pointerdown', startSelect, true); // capture: xterm stops the bubbling one
+  document.addEventListener('pointerup', copy, true);
   el.addEventListener('pointerdown', claim);
   el.addEventListener('paste', claim, true);
   globalThis.addEventListener?.('focus', claim);
@@ -277,7 +311,8 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
       clearTimeout(timer);
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect(); mo.disconnect(); latex.dispose();
-      el.removeEventListener('pointerup', copy);
+      el.removeEventListener('pointerdown', startSelect, true);
+      document.removeEventListener('pointerup', copy, true);
       el.removeEventListener('pointerdown', claim);
       el.removeEventListener('paste', claim, true);
       globalThis.removeEventListener?.('focus', claim);

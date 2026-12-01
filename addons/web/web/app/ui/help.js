@@ -22,6 +22,17 @@ export function Help() {
     <div class="help-list" data-testid="help-tui">
       ${tui.map((b) => html`<${Keys} keys=${b.action === 'goto-session-1' ? 'Alt+Shift+1…9, 0' : b.keys.replace('Alt+←', 'Alt+Left').replace('Alt+→', 'Alt+Right')} /><span>${b.help}</span>`)}
     </div>
+    <h3 class="help-h">Copy and paste in a terminal</h3>
+    <div class="help-list" data-testid="help-clipboard">
+      <span>select</span><span>copies when the mouse button is released</span>
+      <${Keys} keys="Ctrl+Shift+C" /><span>copy (also Ctrl+Insert; Ctrl+C while something is selected)</span>
+      <${Keys} keys="Ctrl+V" /><span>paste (also Ctrl+Shift+V, Shift+Insert); in app mode into the focused pane</span>
+    </div>
+    <h3 class="help-h">Menus</h3>
+    <div class="help-list">
+      <span>right click</span><span>a session's menu, on its card, board row or pane header</span>
+      <${Keys} keys="Shift+F10" /><span>the same on a focused card or row (or the context-menu key)</span>
+    </div>
     <p class="help-note">Browsers keep Ctrl+T, Ctrl+W, Ctrl+N and Ctrl+Tab in a normal tab. Use Capture all keys (fullscreen), or install claudio as an app (browser menu, Install claudio) and capture there too. Shift+Enter inserts a newline in claude.</p>
     <p><button type="button" class="btn btn-sm" data-testid="capture-keys-help" aria-pressed=${captured.value} onClick=${captureKeys}>Capture all keys</button></p>
     <section data-testid="key-check">

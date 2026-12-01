@@ -148,9 +148,12 @@ export async function resumeSession(s) {
   return respawn(s, false, null);
 }
 
+// A terminal in `s`'s folder, beside it. It belongs to the claude session (`parent`): `s` itself,
+// or the session a terminal `s` belongs to; the rail lists it under that session.
 export async function openTerminalTab(s) {
+  const parent = s.kind === 'claude' ? s.id : model.value.sessions[s.parent]?.kind === 'claude' ? s.parent : null;
   try {
-    const { sid } = await req('session.shell', { host: s.host, cwd: s.cwd, ...sizeOf(s.id) });
+    const { sid } = await req('session.shell', { host: s.host, cwd: s.cwd, ...sizeOf(s.id), ...(parent ? { parent } : {}) });
     showBoard.value = false;
     saveLayout(placeBeside(model.value.layout, s.id, sid));
   } catch { /* req already told the person */ }
