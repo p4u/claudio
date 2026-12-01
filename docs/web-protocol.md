@@ -18,7 +18,8 @@ is in git history.
 
 The custom env ops (`env.*`, §5) were added within version 2: they are additive, and the page
 and the server ship together (`docs/specs/2026-11-15-custom-env-design.md`). An older server
-answers them `"unknown op"`, which the page shows.
+answers them `"unknown op"`, which the page shows. The Session's `parent` and
+`session.shell`'s `parent` were added within version 2 as well, and are additive.
 
 ## 1. HTTP surface
 
@@ -200,6 +201,7 @@ a socket path or a hook token. The one exception (owner decision): the reply of 
 | `id` | string (uuid) | manager session id |
 | `host` | string | `"local"` or an ssh alias |
 | `kind` | `"claude"` \| `"shell"` | |
+| `parent` | string (uuid) \| null | the claude session a terminal was opened beside (`session.shell` with `parent`); null for every other session, for a terminal whose session is gone, and from a server before it **(decided here)** |
 | `cwd` | string | |
 | `name` | string \| null | user-given name |
 | `title` | string \| null | terminal title (claude sessions only) |
@@ -344,7 +346,7 @@ known host answers `"no such host"`; a known but disconnected one `"not connecte
 | `session.detach` | `sid` | `{}` | the server detaches from the daemon when the last subscriber leaves |
 | `session.resize` | `sid`, `rows`, `cols` | `{}` | send only from the focused pane, debounced 250 ms, never in reply to `attached` |
 | `session.spawn` | `host`, `cwd`, `rows`, `cols`, `launch?` (LaunchSelect; default `{"pick":"default"}`), `defer?` ([{`addon`,`id`}], ≤ 16), `resume?` (conversation id), `name?`, `prompt?` (≤ 64 KiB) | `{"sid":uuid}` or `{"review":{"addon","id","revision"}}` | `launch` names a registered addon and one of its options, and only labelled flags (else `"bad request: launch: …"`); flags without an addon's option in effect answer `"bad request: launch: flags need an addon's option"`. An addon that cannot launch as asked fails it (never direct). The addons prepare the launch within 25 s; when one needs a checklist reviewed first, nothing is started and the reply is `review` (below). With `prompt`, the session's `prompt_pending` is true until the server pasted it (or gave up after 60 s with a `notice`) |
-| `session.shell` | `host`, `cwd`, `rows`, `cols`, `name?` | `{"sid":uuid}` | a terminal tab (login shell) |
+| `session.shell` | `host`, `cwd`, `rows`, `cols`, `name?`, `parent?` (uuid) | `{"sid":uuid}` | a terminal tab (login shell). `parent` is the claude session on `host` it belongs to (the rail nests it under that session): it must name one, else `"bad request: parent: …"` |
 | `session.respawn` | `sid`, `fresh` (bool), `rows`, `cols`, `launch?` (LaunchSelect) | `{"sid":uuid}` | resume unless `fresh`. Without `launch`, the server launches it as it was (its `launch.choice`); when it does not know (`launch.known` false, a claude session): `"launch unknown"`, and the UI asks (the launch options, pre-selecting the default) and sends again with `launch`. A respawn never waits for a review |
 | `session.kill` | `sid` | `{}` | |
 | `session.rename` | `sid`, `name` (string ≤ 200 chars, or null to clear) | `{}` | |
