@@ -56,7 +56,7 @@ test('right click on a card opens its menu; rename and stop run from it, Escape 
   await expect(page.getByTestId('session-card')).toHaveCount(0);
 });
 
-test('a terminal opened beside a session is listed under it, and its dropdown goes to it', async ({ page }) => {
+test('a terminal opened beside a session is a row under it; the card folds them; the pane header lists them', async ({ page }) => {
   const sid = await srv.spawn(srv.dirs.a);
   await openIn(page, sid);
   await card(page, sid).click({ button: 'right' });
@@ -64,21 +64,53 @@ test('a terminal opened beside a session is listed under it, and its dropdown go
   await page.getByTestId('session-menu-sub').getByTestId('term-new').click();
   const shell = pane(page, 1).getByTestId('terminal');
   await expect(shell).toBeVisible();
-  // Not a session of its own in the rail: a count on its session's card.
+  // Not a session of its own in the rail: a row under its session's card.
   await expect(page.getByTestId('session-card')).toHaveCount(1);
-  await expect(card(page, sid).getByTestId('card-terms')).toContainText('1');
-  // Its dropdown opens it in the focused pane.
+  const rows = page.locator(`[data-testid="term-rows"][data-parent="${sid}"]`);
+  await expect(rows.getByTestId('term-row')).toHaveCount(1);
+  const toggle = card(page, sid).getByTestId('card-terms-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toContainText('1');
+  // The card folds them, and the fold is kept across a reload.
+  await toggle.click();
+  await expect(rows).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(card(page, sid).getByTestId('card-terms-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows).toHaveCount(0);
+  await card(page, sid).getByTestId('card-terms-toggle').click();
+  await expect(rows.getByTestId('term-row')).toHaveCount(1);
+  // A click on the row goes to it: the pane that shows it takes the focus.
   await pane(page, 0).click();
-  await card(page, sid).getByTestId('card-terms').click();
-  await expect(page.getByTestId('terms-menu').getByTestId('term-item')).toHaveCount(1);
-  await page.getByTestId('terms-menu').getByTestId('term-item').click();
-  await expect(page.getByTestId('terms-menu')).toHaveCount(0);
-  await shell.click();
+  await rows.getByTestId('term-row').click();
+  await expect(pane(page, 1)).toHaveAttribute('data-focus', 'true');
+  await expect(rows.getByTestId('term-row')).toHaveAttribute('aria-current', 'true');
+  const term = pane(page, 1).getByTestId('terminal');
+  await term.click();
   await page.keyboard.type('echo nested-ok');
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await shell.innerText()).split('\n').map((l) => l.trim())).toContain('nested-ok');
-  // The pane header of the session shows the same button.
-  await expect(pane(page, 0).getByTestId('card-terms').or(pane(page, 1).getByTestId('card-terms'))).toHaveCount(1);
+  await expect.poll(async () => (await term.innerText()).split('\n').map((l) => l.trim())).toContain('nested-ok');
+  // The session's pane header lists them in a dropdown.
+  await card(page, sid).click();
+  const head = page.locator('[data-testid="pane"]').filter({ has: page.locator(`.pane-title`) }).getByTestId('card-terms');
+  await head.first().click();
+  await expect(page.getByTestId('terms-menu').getByTestId('term-item')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+});
+
+test('a terminal of its own goes under a session from its menu', async ({ page }) => {
+  const sid = await srv.spawn(srv.dirs.a);
+  await srv.api('session.rename', { sid, name: 'owner' });
+  const { sid: term } = await srv.api('session.shell', { host: 'local', cwd: srv.dirs.a, rows: 24, cols: 80 });
+  await page.goto(srv.url);
+  await expect(page.getByTestId('session-card')).toHaveCount(2); // on its own
+  await card(page, term).click({ button: 'right' });
+  await page.getByTestId('menu-parent').click();
+  const sub = page.getByTestId('session-menu-sub');
+  await expect(sub.getByTestId('parent-item')).toHaveText(/owner/);
+  await sub.getByTestId('parent-item').click();
+  await expect(page.getByTestId('session-card')).toHaveCount(1);
+  await expect(page.locator(`[data-testid="term-rows"][data-parent="${sid}"] [data-testid="term-row"][data-sid="${term}"]`)).toBeVisible();
 });
 
 test('the main menu opens the screens through its submenus, by mouse and by keyboard', async ({ page }) => {

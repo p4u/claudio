@@ -766,3 +766,24 @@ input[type="radio"] { accent-color: var(--accent); }
 .card-terms:hover, .card-terms[aria-expanded="true"] { color: var(--text-strong); border-color: var(--border-strong); background: var(--hover); }
 .card-terms-n[data-live="false"] { color: var(--text-faint); }
 .card-terms-caret { color: var(--text-muted); font-size: var(--fs-2xs); }
+
+/* a session's terminals, under its card: indented rows on a slightly deeper ground, joined to the
+   card by a tree line (├ for each, └ for the last); the card's ▾/▸ folds them */
+.term-rows { display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 55%, var(--surface)); border-bottom: var(--hair) solid var(--border); }
+.term-row {
+  display: flex; align-items: center; gap: var(--space-2); height: 30px; box-sizing: border-box; padding: 0 var(--space-3) 0 calc(var(--space-3) + 4px);
+  color: var(--text-2); cursor: pointer; position: relative; font-size: var(--fs-sm);
+  border-left: var(--hair) solid transparent;
+}
+.term-row:hover { background-color: var(--hover); color: var(--text-strong); }
+.term-row[data-shown="true"] { background-image: linear-gradient(var(--steel), var(--steel)); background-size: 3px 100%; background-repeat: no-repeat; }
+.term-row[aria-current="true"] { background: linear-gradient(var(--accent), var(--accent)) left / 3px 100% no-repeat, var(--surface-2); color: var(--text-strong); }
+.term-row:focus-visible { outline: var(--hair) solid var(--accent); outline-offset: -1px; }
+.term-row .glyph { color: var(--state-shell); }
+.term-row[data-state="exited"] .card-label { color: var(--text-faint); }
+.term-row .card-label { font-size: var(--fs-sm); }
+.term-tree { position: relative; flex: none; width: 14px; align-self: stretch; }
+.term-tree::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; border-left: var(--hair) solid var(--border-strong); }
+.term-row[data-last="true"] .term-tree::before { bottom: 50%; }
+.term-tree::after { content: ""; position: absolute; left: 5px; top: 50%; width: 9px; border-top: var(--hair) solid var(--border-strong); }
+.card-terms[aria-expanded="false"] { color: var(--text-muted); }

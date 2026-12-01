@@ -1,9 +1,9 @@
 // What a session offers: its right-click menu (rail card, pane header, board row) and the dropdown
 // of the terminals that belong to it. The menus themselves are menu.js's.
 import { html } from 'htm/preact';
-import { model, selected } from '../store.js';
+import { model, selected, req } from '../store.js';
 import { runAction, hasAction } from '../palette.js';
-import { terminalsByParent } from '../railview.js';
+import { terminalsByParent, parentOf } from '../railview.js';
 import { copyText } from '../clipboard.js';
 import { openMenu, closeMenu, menu } from './menu.js';
 import { toast } from './toasts.js';
@@ -31,6 +31,14 @@ export function terminalItems(s) {
   ];
 }
 
+// The claude sessions terminal `s` could belong to: on its host, its own folder first.
+function parentItems(s) {
+  const all = Object.values(model.value.sessions).filter((c) => c.kind === 'claude' && c.host === s.host);
+  all.sort((a, b) => (b.cwd === s.cwd) - (a.cwd === s.cwd) || a.label.localeCompare(b.label));
+  return all.map((c) => ({ label: c.label, hint: c.cwd === s.cwd ? 'same folder' : c.cwd.split('/').pop(), testid: 'parent-item',
+    run: () => req('session.parent', { sid: s.id, parent: c.id }).catch(() => {}) }));
+}
+
 // Every action on session `s`, in groups: open it, work in it, look at it, copy, manage it.
 export function sessionItems(s) {
   const m = model.value;
@@ -46,6 +54,7 @@ export function sessionItems(s) {
     { sep: true },
     claude && !isDown(s) && { label: 'Compose a prompt…', icon: '✎', keys: 'Alt+O', testid: 'menu-compose', run: () => { openSession(s.id); openCompose(s.id); } },
     claude && { label: 'Terminals', icon: '$_', testid: 'menu-terminals', submenu: terminalItems(s) },
+    !claude && !parentOf(m, s) && { label: 'Put under a session', icon: '↳', testid: 'menu-parent', submenu: parentItems(s) },
     { sep: true },
     claude && drawerItem('reader', 'Reader: last answers', 'Alt+U'),
     claude && drawerItem('changes', 'Git changes', null),

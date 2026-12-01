@@ -4,7 +4,7 @@ import { html } from 'htm/preact';
 import { signal } from '@preact/signals';
 import { model, selected, focused, fresh, req } from '../store.js';
 import { orderedSessions, applyEvent } from '../model.js';
-import { SORT_MODES, SORT_LABEL, SORT_TIP, railView, railOrder, heat, idleFor, isLive } from '../railview.js';
+import { SORT_MODES, SORT_LABEL, SORT_TIP, railView, railOrder, heat, idleFor, isLive, terminalsByParent } from '../railview.js';
 import { settings, updateSettings } from '../settings.js';
 import { moveBefore } from '../panes.js';
 import { HostChip, attentionCount } from './topbar.js';
@@ -13,7 +13,7 @@ import { Glyph, ago, now, tone, STATE_NAME } from './glyph.js';
 import { infoProps, hideInfo } from './info.js';
 import { mergeHandlers } from '../props.js';
 import { openSession, openAndEnter } from './session-actions.js';
-import { openSessionMenu, TerminalsButton } from './session-menu.js';
+import { openSessionMenu } from './session-menu.js';
 import { contextKey } from '../keymap.js';
 
 export const SID_TYPE = 'application/x-claudio-sid';
@@ -31,6 +31,9 @@ function toggleGroup(key, open) {
   collapsed.value = next;
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next])); } catch { /* private mode */ }
 }
+
+// A session's terminals are listed under it, open unless the person folded them (`terms:<sid>`).
+const termsKey = (sid) => `terms:${sid}`;
 
 export function reorder(sid, target, after) {
   const ids = orderedSessions(model.value).map((s) => s.id);
@@ -100,7 +103,35 @@ function ageTip(s, t) {
   return d ? `last active ${ago(t - d, t * 1000)} ago` : '';
 }
 
-function SessionCard({ s, multiHost }) {
+// The card's fold toggle for the terminals of `s`: ▾ open, ▸ folded, and how many there are.
+function TermsToggle({ s, terms }) {
+  const open = !collapsed.value.has(termsKey(s.id));
+  const live = terms.filter((x) => x.state !== 'exited').length;
+  const flip = (e) => { e.preventDefault(); e.stopPropagation(); toggleGroup(termsKey(s.id), !open); };
+  return html`<button type="button" class="card-terms" data-testid="card-terms-toggle" aria-expanded=${open} draggable="false"
+    title=${`${open ? 'Fold' : 'Show'} the ${terms.length} terminal${terms.length === 1 ? '' : 's'} of ${s.label}`}
+    aria-label=${`${terms.length} terminal${terms.length === 1 ? '' : 's'}, ${open ? 'shown' : 'folded'}`}
+    onPointerDown=${(e) => e.stopPropagation()} onClick=${flip} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') flip(e); }}>
+    <span class="card-terms-caret" aria-hidden="true">${open ? '▾' : '▸'}</span><span aria-hidden="true">$</span><span class="card-terms-n" data-live=${live > 0}>${terms.length}</span>
+  </button>`;
+}
+
+// One terminal of a session, under its card: a tree line, the shell glyph, its name and age.
+function TermRow({ t, last }) {
+  const current = pickedSid() === t.id;
+  const pane = model.value.layout.panes.indexOf(t.id);
+  return html`<div class="term-row" role="button" tabindex="0" data-testid="term-row" data-sid=${t.id} data-state=${t.state} data-last=${last}
+    data-shown=${!current && pane >= 0} aria-current=${current} title=${`${t.label} · ${t.cwd}`}
+    onClick=${() => openSession(t.id)} onContextMenu=${cardMenu(t)}
+    onKeyDown=${(e) => { if (contextKey(e)) { e.preventDefault(); openSessionMenu(t, { el: e.currentTarget }); } else if (e.key === 'Enter') { e.preventDefault(); openAndEnter(t.id); } else if (e.key === ' ') { e.preventDefault(); openSession(t.id); } }}
+    ...${dragSource(t)}>
+    <span class="term-tree" aria-hidden="true"></span><${Glyph} s=${t} /><span class="card-label">${t.label}</span>
+    ${pane >= 0 && model.value.layout.panes.length > 1 ? html`<span class="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}
+    <span class="card-age">${ago(t.state_since, now.value)}</span>
+  </div>`;
+}
+
+function SessionCard({ s, multiHost, terms = [] }) {
   const t = nowSec();
   const mark = dropMark.value?.sid === s.id ? (dropMark.value.after ? 'after' : 'before') : null;
   const current = pickedSid() === s.id;
@@ -112,8 +143,17 @@ function SessionCard({ s, multiHost }) {
     onClick=${() => openSession(s.id)} onKeyDown=${cardKeys(s)} onContextMenu=${cardMenu(s)} ...${mergeHandlers(dragProps(s), infoProps(s))}>
     <${Glyph} s=${s} /><span class="card-label">${s.label}</span>
     ${s.dormant ? html`<span class="chip chip-quiet">dormant</span>` : null}
-    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}<${TerminalsButton} s=${s} /><span class="card-age" title=${ageTip(s, t)}>${ago(s.state_since, now.value)}</span>
+    ${multiHost ? html`<span class="chip" title=${`host ${s.host}`}>${s.host}</span>` : null}${pane >= 0 && multi ? html`<span class="card-pane" data-testid="card-pane" title=${`shown in pane ${pane + 1}`}>${pane + 1}</span>` : null}${terms.length ? html`<${TermsToggle} s=${s} terms=${terms} />` : null}<span class="card-age" title=${ageTip(s, t)}>${ago(s.state_since, now.value)}</span>
   </div>`;
+}
+
+// A session's card and, unless folded, its terminals under it.
+function SessionWithTerms({ s, multiHost, byParent }) {
+  const terms = byParent.get(s.id) ?? [];
+  const open = terms.length > 0 && !collapsed.value.has(termsKey(s.id));
+  return html`<${SessionCard} s=${s} multiHost=${multiHost} terms=${terms} />
+    ${open ? html`<div class="term-rows" role="group" aria-label=${`Terminals of ${s.label}`} data-testid="term-rows" data-parent=${s.id}>
+      ${terms.map((t, i) => html`<${TermRow} key=${t.id} t=${t} last=${i === terms.length - 1} />`)}</div>` : null}`;
 }
 
 // The 56 px strip: a state glyph per session and the number waiting. Hover shows the name, a click opens.
@@ -142,7 +182,10 @@ function SortTabs({ current }) {
   </div>`;
 }
 
-const cards = (list, multiHost) => html`<div class="cards">${list.map((s) => html`<${SessionCard} key=${s.id} s=${s} multiHost=${multiHost} />`)}</div>`;
+const cards = (list, multiHost) => {
+  const byParent = terminalsByParent(model.value);
+  return html`<div class="cards">${list.map((s) => html`<${SessionWithTerms} key=${s.id} s=${s} multiHost=${multiHost} byParent=${byParent} />`)}</div>`;
+};
 
 // A collapsible group of the recent, status and project views.
 function FlatGroup({ mode, g, multiHost, sub }) {

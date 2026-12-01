@@ -1444,6 +1444,30 @@ async fn web_shell_belongs_to_the_session_it_was_opened_beside() {
         .await;
     assert_eq!(ev["session"]["parent"], sid.as_str());
 
+    // A terminal of its own (from the wizard, or from before `parent`) can be put under it.
+    let free = tab.req("session.shell", shell(None)).await.expect("shell")["sid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let adopt = |sid: &str, parent: &str| json!({"sid": sid, "parent": parent});
+    let err = tab
+        .req("session.parent", adopt(&sid, &sid))
+        .await
+        .unwrap_err();
+    assert!(err.starts_with("bad request: sid"), "{err}");
+    let err = tab
+        .req("session.parent", adopt(&free, &term))
+        .await
+        .unwrap_err();
+    assert!(err.starts_with("bad request: parent"), "{err}");
+    tab.req("session.parent", adopt(&free, &sid))
+        .await
+        .expect("parent");
+    tab.event("session", |v| {
+        v["session"]["id"] == free.as_str() && v["session"]["parent"] == sid.as_str()
+    })
+    .await;
+
     // A session the web did not start beside another has no parent, and a terminal is on its
     // own once its session is gone.
     tab.req("session.rename", json!({"sid": sid, "name": "s"}))

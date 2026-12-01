@@ -18,8 +18,9 @@ is in git history.
 
 The custom env ops (`env.*`, §5) were added within version 2: they are additive, and the page
 and the server ship together (`docs/specs/2026-11-15-custom-env-design.md`). An older server
-answers them `"unknown op"`, which the page shows. The Session's `parent` and
-`session.shell`'s `parent` were added within version 2 as well, and are additive.
+answers them `"unknown op"`, which the page shows. The Session's `parent`,
+`session.shell`'s `parent` and `session.parent` were added within version 2 as well, and are
+additive.
 
 ## 1. HTTP surface
 
@@ -348,6 +349,7 @@ known host answers `"no such host"`; a known but disconnected one `"not connecte
 | `session.spawn` | `host`, `cwd`, `rows`, `cols`, `launch?` (LaunchSelect; default `{"pick":"default"}`), `defer?` ([{`addon`,`id`}], ≤ 16), `resume?` (conversation id), `name?`, `prompt?` (≤ 64 KiB) | `{"sid":uuid}` or `{"review":{"addon","id","revision"}}` | `launch` names a registered addon and one of its options, and only labelled flags (else `"bad request: launch: …"`); flags without an addon's option in effect answer `"bad request: launch: flags need an addon's option"`. An addon that cannot launch as asked fails it (never direct). The addons prepare the launch within 25 s; when one needs a checklist reviewed first, nothing is started and the reply is `review` (below). With `prompt`, the session's `prompt_pending` is true until the server pasted it (or gave up after 60 s with a `notice`) |
 | `session.shell` | `host`, `cwd`, `rows`, `cols`, `name?`, `parent?` (uuid) | `{"sid":uuid}` | a terminal tab (login shell). `parent` is the claude session on `host` it belongs to (the rail nests it under that session): it must name one, else `"bad request: parent: …"` |
 | `session.respawn` | `sid`, `fresh` (bool), `rows`, `cols`, `launch?` (LaunchSelect) | `{"sid":uuid}` | resume unless `fresh`. Without `launch`, the server launches it as it was (its `launch.choice`); when it does not know (`launch.known` false, a claude session): `"launch unknown"`, and the UI asks (the launch options, pre-selecting the default) and sends again with `launch`. A respawn never waits for a review |
+| `session.parent` | `sid` (a terminal), `parent` (uuid) | `{}` | puts a terminal under a claude session on its host, as if opened beside it (a terminal opened before `parent` existed). `"bad request: sid: not a terminal"` / `"bad request: parent: not a claude session on this host"` **(decided here)** |
 | `session.kill` | `sid` | `{}` | |
 | `session.rename` | `sid`, `name` (string ≤ 200 chars, or null to clear) | `{}` | |
 | `session.paste` | `sid`, `text` (≤ 64 KiB), `submit` (bool) | `{}` | wrapped in bracketed paste; `ESC[201~` and C0 controls other than `\t`/`\n` removed (CR/CRLF become `\n`); `\r` after it when `submit`. `"too large"` past 64 KiB |

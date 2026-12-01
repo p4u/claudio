@@ -445,10 +445,8 @@ pub(crate) async fn dispatch(
             hub.resize(a.sid, a.rows, a.cols).await.map(|()| json!({}))
         }
         "session.spawn" => spawn::spawn_claude(&state.ctx, parse::<SpawnReq>(args)?).await,
-        "session.shell" => {
-            let sid = spawn::spawn_shell(&state.ctx, parse(args)?).await?;
-            Ok(json!({ "sid": sid }))
-        }
+        "session.shell" => spawn::spawn_shell(&state.ctx, parse(args)?).await,
+        "session.parent" => spawn::set_parent(&state.ctx, parse(args)?).await,
         "session.respawn" => {
             let req: RespawnReq = parse(args)?;
             let sid = spawn::respawn(&state.ctx, req).await?;
