@@ -13,6 +13,7 @@ import { ApproveButtons } from './approve.js';
 import { SessionActions, dropSession, focusPane, resumeSession, closePane } from './session-actions.js';
 import { SID_TYPE } from './rail.js';
 import { openSessionMenu, TerminalsButton } from './session-menu.js';
+import { ScrollRail } from './scrollrail.js';
 
 export { drawer, openDrawer } from './session-actions.js';
 
@@ -27,12 +28,14 @@ class TermHost extends Component {
 function TermView({ s, focus, onFit, onAttached }) {
   const hostRef = useRef(null);
   const handle = useRef(null);
+  const [rail, setRail] = useState(null); // the handle, once there is one, for the scrollbar
   const focusRef = useRef(focus);
   focusRef.current = focus;
   useEffect(() => {
     const h = createTerm({ sid: s.id, el: hostRef.current, isFocused: () => focusRef.current, onAttached, onFit });
     handle.current = h;
-    return () => { handle.current = null; h.dispose(); };
+    setRail(h);
+    return () => { handle.current = null; setRail(null); h.dispose(); };
   }, [s.id]);
   // the socket came back: the server forgot our attachment
   const open = conn.value === 'open';
@@ -43,7 +46,7 @@ function TermView({ s, focus, onFit, onAttached }) {
   }, [open]);
   // a pane that gains focus takes over the PTY size
   useEffect(() => { if (focus) handle.current?.refit(); }, [focus]);
-  return html`<${TermHost} hostRef=${hostRef} />`;
+  return html`<div class="term-wrap"><${TermHost} hostRef=${hostRef} />${rail ? html`<${ScrollRail} h=${rail} />` : null}</div>`;
 }
 
 function PaneSession({ s, i, focus }) {

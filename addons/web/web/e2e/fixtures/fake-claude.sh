@@ -33,4 +33,6 @@ echo "FAKE_CLAUDE_BANNER nonce=$$"
 while IFS= read -r line; do
   printf '%s\n' "$line" >> "$FAKE_DIR/input/$name.log"
   printf 'line:%s\n' "$line"
+  # Like claude's fullscreen renderer: the alternate screen, reading the mouse in SGR.
+  [ "$line" = altmouse ] && printf '\033[?1049h\033[?1000h\033[?1002h\033[?1003h\033[?1006hALT_MOUSE_ON\n'
 done

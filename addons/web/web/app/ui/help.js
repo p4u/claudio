@@ -26,6 +26,7 @@ export function Help() {
     <div class="help-list" data-testid="help-clipboard">
       <span>select</span><span>copies when the mouse button is released</span>
       <${Keys} keys="Ctrl+Shift+C" /><span>copy (also Ctrl+Insert; Ctrl+C while something is selected)</span>
+      <${Keys} keys="Shift+PageUp" /><span>scroll the terminal a page (Shift+PageDown back); the scrollbar on its right has more</span>
       <${Keys} keys="Ctrl+V" /><span>paste (also Ctrl+Shift+V, Shift+Insert); in app mode into the focused pane</span>
     </div>
     <h3 class="help-h">Menus</h3>

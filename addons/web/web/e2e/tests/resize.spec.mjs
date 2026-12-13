@@ -91,37 +91,3 @@ test('a prompt near the top stays in view under a taller foreign size', async ({
   await expect.poll(async () => (await fit(page)).rows, { timeout: 5_000 }).toBe(80);
   await settled(page, (f) => f.cursorInside);
 });
-
-// The vertical scrollbar against the grid: its opacity, and whether it covers the last column.
-const scrollbar = (page) => page.evaluate(() => {
-  const host = document.querySelector('[data-testid="pane"][data-pane="0"] [data-testid="terminal"]');
-  const bar = host.querySelector('.xterm-scrollable-element > .scrollbar.vertical');
-  const row = host.querySelector('.xterm-rows > div').getBoundingClientRect();
-  const b = bar.getBoundingClientRect(), h = host.getBoundingClientRect();
-  return { opacity: getComputedStyle(bar).opacity, clear: b.left >= row.right - 0.5, inside: b.right <= h.right + 0.5 };
-});
-
-test('the scrollbar: hidden with nothing to scroll, shown with scrollback, never over the text', async ({ page }) => {
-  await open(page, 0);
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(1_200);
-  expect((await scrollbar(page)).opacity).toBe('0');
-  await page.locator('[data-testid="pane"][data-pane="0"]').getByTestId('terminal').click();
-  for (let i = 1; i <= 50; i++) { await page.keyboard.type(`x${i}`); await page.keyboard.press('Enter'); }
-  // Away from the terminal and past xterm's 800 ms fade: still shown, right of the last column.
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(1_500);
-  expect(await scrollbar(page)).toEqual({ opacity: '1', clear: true, inside: true });
-});
-
-test('the scrollbar hides again when the scrollback goes', async ({ page }) => {
-  const { sid } = await open(page);
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(1_500);
-  expect((await scrollbar(page)).opacity).toBe('1');
-  // A restart starts the terminal over: no scrollback, nothing to scroll.
-  await srv.api('session.respawn', { sid, fresh: true, rows: 30, cols: 100 });
-  await expect(page.locator('[data-testid="pane"][data-pane="0"]').getByTestId('terminal')).not.toContainText('line:x50');
-  await page.waitForTimeout(1_500);
-  expect((await scrollbar(page)).opacity).toBe('0');
-});
