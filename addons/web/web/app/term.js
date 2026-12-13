@@ -17,6 +17,9 @@ import { conn, req, sendInput, onOutput, onServerEvent } from './store.js';
 import { shouldSendResize, resizePolicy } from './panes.js';
 import { confirm } from './ui/modal.js';
 import { createLatexLayer } from './ui/latex-layer.js';
+import { signal } from '@preact/signals';
+import { settings } from './settings.js';
+import { scrollMode, wheelLines, wheelReports, KEYS } from './scroll.js';
 
 const handles = new Map(); // sid -> handle
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
@@ -191,11 +194,74 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
     if (term.element) term.element.style.marginTop = px ? `${-px}px` : '';
   }
 
-  // Whether the buffer has scrollback: the scrollbar is kept shown only then (layout.css).
-  function scrollable() {
-    const yes = term.buffer.active.baseY > 0;
-    if (yes !== (el.dataset.scroll === '1')) el.dataset.scroll = yes ? '1' : '';
+  // Scrolling (app/scroll.js), drawn by the pane's rail. xterm's wheel moves the scrollback, or
+  // sends an app that reads the mouse one report an event whatever its size (claude's fullscreen
+  // renderer scrolls a line a report): this moves both `scrollSpeed` lines a notch.
+  const scroll = signal({ mode: 'none', viewportY: 0, baseY: 0, rows: term.rows, below: 0 });
+  let sgr = false; // the app asked for SGR mouse reports (1006); a snapshot re-sends it
+  let appUp = 0; // lines an app was scrolled up from here; a guess: the app may stop at its top
+  let carry = 0;
+  const decset = (on) => (params) => { if (params.includes(1006)) sgr = on; return false; };
+  const d6 = term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, decset(true));
+  const d7 = term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, decset(false));
+  function syncScroll() {
+    const b = term.buffer.active;
+    const mode = scrollMode({ alt: b.type === 'alternate', mouse: term.modes.mouseTrackingMode !== 'none', baseY: b.baseY });
+    if (mode !== 'app') appUp = 0;
+    const below = mode === 'buffer' ? b.baseY - b.viewportY : appUp;
+    const v = scroll.value;
+    if (v.mode === mode && v.viewportY === b.viewportY && v.baseY === b.baseY && v.rows === term.rows && v.below === below) return;
+    scroll.value = { mode, viewportY: b.viewportY, baseY: b.baseY, rows: term.rows, below };
   }
+  // The cell under a pointer event; else a row near the top, where claude's transcript is.
+  function cellAt(ev) {
+    const r = ev && term.element?.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (!r?.width || !r.height) return { col: term.cols >> 1, row: term.rows >> 2 };
+    const clamp = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v)));
+    return { col: clamp(((ev.clientX - r.left) / r.width) * term.cols, term.cols), row: clamp(((ev.clientY - r.top) / r.height) * term.rows, term.rows) };
+  }
+  // Moves `n` lines, down when positive, whatever scrolls here.
+  function scrollBy(n, ev) {
+    if (!n) return;
+    const mode = scroll.value.mode;
+    if (mode === 'buffer' || mode === 'none') { term.scrollLines(n); return; }
+    const k = Math.min(Math.abs(n), 500);
+    if (mode === 'app') {
+      const { col, row } = cellAt(ev);
+      const r = wheelReports(n < 0, k, col, row, sgr);
+      sendInput(sid, sgr ? r : Uint8Array.from(r, (c) => c.charCodeAt(0))); // X10: one byte a char
+      appUp = Math.max(0, appUp - n);
+      syncScroll();
+    } else {
+      sendInput(sid, (term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') .concat(n < 0 ? 'A' : 'B').repeat(k));
+    }
+  }
+  // An app pages with its keys: claude's wheel accelerates, so a burst of reports moves it an
+  // unpredictable distance.
+  function scrollPage(dir) {
+    const mode = scroll.value.mode;
+    if (mode === 'buffer' || mode === 'none') { term.scrollPages(dir); return; }
+    sendInput(sid, dir < 0 ? KEYS.pageUp : KEYS.pageDown);
+    if (mode === 'app') { appUp = Math.max(0, appUp - dir * (term.rows >> 1)); syncScroll(); }
+  }
+  function scrollEdge(dir) {
+    const mode = scroll.value.mode;
+    if (mode === 'buffer' || mode === 'none') { if (dir < 0) term.scrollToTop(); else term.scrollToBottom(); return; }
+    sendInput(sid, dir < 0 ? KEYS.top : KEYS.bottom);
+    if (mode === 'app') { appUp = dir < 0 ? Math.max(appUp, 1) : 0; syncScroll(); }
+  }
+  // In the capture phase: xterm's scrollback viewport takes the wheel before any handler of its own.
+  function onWheel(ev) {
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey) return; // xterm's own (shift), the browser's zoom
+    syncScroll();
+    if (scroll.value.mode === 'none') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const r = wheelLines(ev, settings.value.scrollSpeed, carry, term.rows);
+    carry = r.carry;
+    scrollBy(r.lines, ev);
+  }
+  el.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
   // A move to a screen of another density keeps the box's CSS size (no ResizeObserver call) but
   // can change the cell size: refit, and watch the new density.
@@ -243,6 +309,14 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
     }
     // Paste: left to the browser (no preventDefault), whose paste event xterm takes.
     if (pasteKey(ev, { mac: MAC })) { claim(); return false; }
+    // Shift+PageUp/PageDown scroll, as in most terminals.
+    if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === 'PageUp' || ev.key === 'PageDown')) {
+      ev.preventDefault();
+      if (ev.type === 'keydown') scrollPage(ev.key === 'PageUp' ? -1 : 1);
+      return false;
+    }
+    // A key brings an app back to its bottom (claude's input does).
+    if (ev.type === 'keydown' && appUp && !MODIFIERS.has(ev.key)) { appUp = 0; syncScroll(); }
     if (ev.type === 'keydown' && !MODIFIERS.has(ev.key)) claim();
     const nl = shiftEnterBytes(ev);
     if (!nl) return true;
@@ -252,8 +326,10 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
   });
 
   const d3 = term.onCursorMove(follow);
-  const d4 = term.onWriteParsed(scrollable);
-  const d5 = term.buffer.onBufferChange(scrollable);
+  const d4 = term.onWriteParsed(syncScroll);
+  const d5 = term.buffer.onBufferChange(syncScroll);
+  const d8 = term.onScroll(syncScroll);
+  const d9 = term.onResize(syncScroll);
   const d1 = term.onData((d) => sendInput(sid, d));
   const d2 = term.onBinary((d) => sendInput(sid, Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
 
@@ -301,7 +377,8 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
   });
 
   const handle = {
-    sid, term, attach, refit,
+    sid, term, attach, refit, scroll, scrollBy, scrollPage, scrollEdge,
+    scrollToLine(y) { term.scrollToLine(y); },
     focus() { if (opened) term.focus(); else wantFocus = true; },
     findNext(q) { return search.findNext(q); },
     findPrevious(q) { return search.findPrevious(q); },
@@ -315,9 +392,10 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
       document.removeEventListener('pointerup', copy, true);
       el.removeEventListener('pointerdown', claim);
       el.removeEventListener('paste', claim, true);
+      el.removeEventListener('wheel', onWheel, true);
       globalThis.removeEventListener?.('focus', claim);
       dpr?.removeEventListener('change', onDpr);
-      offOut(); offEv(); d1.dispose(); d2.dispose(); d3.dispose(); d4.dispose(); d5.dispose();
+      offOut(); offEv(); d1.dispose(); d2.dispose(); d3.dispose(); d4.dispose(); d5.dispose(); d6.dispose(); d7.dispose(); d8.dispose(); d9.dispose();
       if (handles.get(sid) === handle) handles.delete(sid);
       if (conn.value === 'open') req('session.detach', { sid }).catch(() => {});
       term.dispose();

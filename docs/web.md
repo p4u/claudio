@@ -424,8 +424,25 @@ is open. A text field such as search or the composer keeps the keyboard until yo
 A session's terminal has one size, so every client shows it at the same rows and columns. The pane
 you type in, paste into, click or return to (its window regaining focus) takes that size. Until then
 another client's size stands, shown by the `PTY cols×rows` badge, and the pane keeps the cursor row,
-where claude's prompt is, in view. Moving the mouse alone never changes the size. The scrollbar on
-the right shows once there is scrollback.
+where claude's prompt is, in view. Moving the mouse alone never changes the size.
+
+### Scrolling
+
+Each terminal has its own scrollbar on the right, with buttons to the top and to the latest
+output. What it scrolls depends on what runs in the terminal:
+
+- **The scrollback** (a terminal, claude's classic renderer): the thumb is a normal scrollbar; drag
+  it, or click the track to page. The daemon keeps the last 2000 lines of scrollback in what it
+  sends on attach, so a reload or a reconnect can still scroll back.
+- **An app that reads the mouse** (claude's fullscreen renderer, `"tui": "fullscreen"`): the app
+  scrolls itself and nothing tells where it is, so the thumb is a lever. Pull it up or down and it
+  scrolls, faster the further you pull, then springs back. The wheel sends the app wheel reports,
+  the track and Shift+PageUp/PageDown send PageUp/PageDown, and the buttons Ctrl+Home/Ctrl+End.
+- **An app without the mouse** (`less`): the wheel sends arrow keys and the track page keys.
+
+While you are scrolled up, a **↓ Latest** button takes you back down. Settings has the options:
+the scrollbar (`auto`, shown when there is something to scroll; `always`; `off`) and the scroll
+speed, in lines a wheel notch (1–10, default 3), which applies to both the scrollback and apps.
 
 | Key | Mode | Action |
 |---|---|---|

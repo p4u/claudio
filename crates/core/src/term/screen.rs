@@ -8,7 +8,7 @@ use std::fmt::Write as FmtWrite;
 use std::sync::{Arc, Mutex};
 
 use alacritty_terminal::event::{Event as AlacEvent, EventListener};
-use alacritty_terminal::grid::{Dimensions, Grid};
+use alacritty_terminal::grid::{Dimensions, Grid, Row};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config as AlacConfig, Term, TermMode};
@@ -225,10 +225,9 @@ impl Screen {
     /// - The active SGR state re-emitted at the end so that bytes appended
     ///   after the snapshot are styled correctly (continuation state).
     ///
-    /// **Limitation**: primary-screen contents are not preserved. Claude Code
-    /// always runs in the alt screen, so this is not a problem in practice;
-    /// the snapshot begins with `\x1b[?1049h` which clears the alt screen
-    /// before filling it.
+    /// - On the primary screen, the last [`SNAPSHOT_HISTORY`] rows of
+    ///   scrollback, soft wraps as hard line ends. On the alternate screen
+    ///   the primary's contents are not preserved.
     pub fn snapshot(&self) -> Vec<u8> {
         let mut out: Vec<u8> = Vec::with_capacity(8192);
         let modes = self.modes();
@@ -239,66 +238,36 @@ impl Screen {
         // Hide the cursor while we paint to avoid flickering on the mirror.
         out.extend_from_slice(b"\x1b[?25l");
 
-        // 2. Enter or clear the screen.
+        // 2. Enter or clear the screen. On the primary screen, the scrollback
+        //    first: each history row is written and scrolled off, so a mirror
+        //    (the web's xterm) can scroll back after an attach too.
+        let grid = self.term.grid();
+        let (n_rows, n_cols) = (grid.screen_lines(), grid.columns());
+        let default_fg = Color::Named(NamedColor::Foreground);
+        let default_bg = Color::Named(NamedColor::Background);
+        let mut pen = (default_fg, default_bg, Flags::empty());
         if modes.alt_screen {
             // Enter the alternate screen (saves primary, clears alt).
-            // Primary-screen contents are not preserved; see doc comment above.
             out.extend_from_slice(b"\x1b[?1049h");
         } else {
-            out.extend_from_slice(b"\x1b[2J\x1b[H");
+            out.extend_from_slice(b"\x1b[2J\x1b[3J\x1b[H");
+            let history = grid.history_size().min(SNAPSHOT_HISTORY);
+            if history > 0 {
+                for k in (1..=history).rev() {
+                    paint_row(&mut out, &grid[Line(-(k as i32))], n_cols, &mut pen, true);
+                    out.extend_from_slice(b"\x1b[0m\r\n");
+                    pen = (default_fg, default_bg, Flags::empty());
+                }
+                // Push the last history rows off the screen too.
+                out.extend(std::iter::repeat_n(b'\n', n_rows.saturating_sub(1)));
+            }
         }
 
         // 3. Paint cells.
-        let grid = self.term.grid();
-        let n_rows = grid.screen_lines();
-        let n_cols = grid.columns();
-
-        // Track current SGR state so we only emit changes.
-        let default_fg = Color::Named(NamedColor::Foreground);
-        let default_bg = Color::Named(NamedColor::Background);
-        let mut cur_fg = default_fg;
-        let mut cur_bg = default_bg;
-        let mut cur_flags = Flags::empty();
-
         for r in 0..n_rows {
-            // Position to start of row.
             push_fmt(&mut out, format_args!("\x1b[{};1H", r + 1));
-
             let line_idx = Line(r as i32 - grid.display_offset() as i32);
-
-            for c in 0..n_cols {
-                let cell = &grid[line_idx][Column(c)];
-
-                // Wide-char spacer cells are implicit — the wide char itself
-                // advances the cursor by 2. Emitting the spacer would insert
-                // an extra space and shift subsequent cells.
-                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
-                    continue;
-                }
-
-                let display_flags = cell.flags & DISPLAY_FLAGS;
-                if cell.fg != cur_fg
-                    || cell.bg != cur_bg
-                    || display_flags != cur_flags & DISPLAY_FLAGS
-                {
-                    emit_sgr(&mut out, cell.fg, cell.bg, cell.flags);
-                    cur_fg = cell.fg;
-                    cur_bg = cell.bg;
-                    cur_flags = cell.flags;
-                }
-
-                let ch = if cell.c == '\0' { ' ' } else { cell.c };
-                let mut buf = [0u8; 4];
-                out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-
-                // Emit combining (zero-width) characters attached to this cell.
-                if let Some(zwc) = cell.zerowidth() {
-                    for &zc in zwc {
-                        let mut zb = [0u8; 4];
-                        out.extend_from_slice(zc.encode_utf8(&mut zb).as_bytes());
-                    }
-                }
-            }
+            paint_row(&mut out, &grid[line_idx], n_cols, &mut pen, false);
         }
 
         // 4. Re-emit the terminal's active pen (SGR state at the cursor), so
@@ -525,6 +494,52 @@ pub fn named_index(nc: NamedColor) -> Option<u8> {
     })
 }
 
+/// Scrollback rows a primary-screen snapshot carries: enough to scroll back
+/// after an attach, small enough to send on every attach.
+pub const SNAPSHOT_HISTORY: usize = 2000;
+
+/// Write one row's cells, emitting SGR only where the pen changes. `trim`
+/// leaves out the row's trailing blanks (a scrollback row needs no padding).
+fn paint_row(
+    out: &mut Vec<u8>,
+    row: &Row<Cell>,
+    n_cols: usize,
+    pen: &mut (Color, Color, Flags),
+    trim: bool,
+) {
+    let blank = |c: &Cell| {
+        (c.c == ' ' || c.c == '\0')
+            && c.bg == Color::Named(NamedColor::Background)
+            && (c.flags & DISPLAY_FLAGS).is_empty()
+    };
+    let end = if trim {
+        (0..n_cols)
+            .rev()
+            .find(|&c| !blank(&row[Column(c)]))
+            .map_or(0, |c| c + 1)
+    } else {
+        n_cols
+    };
+    for c in 0..end {
+        let cell = &row[Column(c)];
+        // Wide-char spacers are implicit: the wide char advances the cursor by 2.
+        if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            continue;
+        }
+        let flags = cell.flags & DISPLAY_FLAGS;
+        if (cell.fg, cell.bg, flags) != (pen.0, pen.1, pen.2 & DISPLAY_FLAGS) {
+            emit_sgr(out, cell.fg, cell.bg, cell.flags);
+            *pen = (cell.fg, cell.bg, cell.flags);
+        }
+        let ch = if cell.c == '\0' { ' ' } else { cell.c };
+        let mut buf = [0u8; 4];
+        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+        for &zc in cell.zerowidth().unwrap_or_default() {
+            out.extend_from_slice(zc.encode_utf8(&mut buf).as_bytes());
+        }
+    }
+}
+
 /// Emit a complete SGR sequence resetting all attributes and then setting the
 /// given foreground color, background color, and cell flags.
 fn emit_sgr(out: &mut Vec<u8>, fg: Color, bg: Color, flags: Flags) {
@@ -706,6 +721,32 @@ mod tests {
     }
 
     /// OSC 0 / OSC 2 title sequences are captured and exposed via `title()`.
+    #[test]
+    fn snapshot_carries_the_primary_scrollback() {
+        let row_text = |s: &Screen, line: i32| -> String {
+            let g = s.grid();
+            let t: String = (0..g.columns())
+                .map(|c| g[Line(line)][Column(c)].c)
+                .collect();
+            t.trim_end().to_owned()
+        };
+        let mut a = Screen::new(10, 40);
+        for i in 1..=100 {
+            a.feed(format!("\x1b[1mline {i}\x1b[0m\r\n").as_bytes());
+        }
+        let mut b = Screen::new(10, 40);
+        b.feed(b"old junk\r\n".repeat(30).as_slice());
+        b.feed(&a.snapshot());
+        let (ga, gb) = (a.grid(), b.grid());
+        assert_eq!(ga.history_size(), gb.history_size(), "the scrollback depth");
+        for line in -(ga.history_size() as i32)..10 {
+            assert_eq!(row_text(&a, line), row_text(&b, line), "row {line}");
+        }
+        assert_eq!(row_text(&b, -91), "line 1");
+        assert!(gb[Line(-91)][Column(0)].flags.contains(Flags::BOLD));
+        assert_eq!(a.cursor(), b.cursor());
+    }
+
     #[test]
     fn title_capture() {
         let mut s = Screen::new(24, 80);

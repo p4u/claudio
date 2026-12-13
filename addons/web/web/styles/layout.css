@@ -182,11 +182,33 @@ details:not([open]) > summary > .host-title::before, details:not([open]) > summa
 .term-host { flex: 1; min-height: 0; min-width: 0; padding: 4px 6px; background: var(--term-bg); overflow: hidden;
   box-sizing: content-box; }
 .term-host .xterm { width: max-content; }
-/* xterm's scrollbar sits in the gutter the fit leaves right of the grid (14 px, xterm's default), not
-   over the last columns, and stays shown while there is scrollback (term.js sets data-scroll): xterm
-   fades it out when idle (`invisible fade`), and keeps `fade` after the scrollback goes. */
-.term-host .xterm .xterm-scrollable-element > .scrollbar.vertical { right: -14px !important; }
-.term-host[data-scroll="1"] .xterm .xterm-scrollable-element > .scrollbar.vertical.invisible.fade { opacity: 1; pointer-events: auto; }
+/* The fit leaves a gutter right of the grid (xterm's 14 px scrollbar width, plus the padding): the
+   pane's own scrollbar (scrollrail.js) sits in it, and xterm's is hidden. */
+.term-host .xterm .xterm-scrollable-element > .scrollbar { display: none !important; }
+.term-wrap { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; background: var(--term-bg); }
+.scroll-rail { position: absolute; top: 4px; bottom: 4px; right: 3px; width: 14px; display: flex; flex-direction: column;
+  gap: 2px; z-index: 6; opacity: .55; transition: opacity .15s; }
+.term-wrap:hover .scroll-rail, .scroll-rail[data-drag="true"] { opacity: 1; }
+.scroll-rail[data-hidden="true"] { display: none; }
+.sr-btn { flex: none; height: 16px; padding: 0; border: 0; background: none; color: var(--text-faint);
+  font: var(--fs-xs)/16px var(--font-mono); cursor: pointer; }
+.sr-btn:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.sr-btn:disabled { cursor: default; opacity: .4; }
+.sr-track { flex: 1; min-height: 0; position: relative; cursor: pointer; touch-action: none;
+  border-left: var(--hair) solid var(--border); border-right: var(--hair) solid var(--border); }
+.sr-thumb { position: absolute; left: 2px; right: 2px; background: var(--border-strong); border-radius: var(--radius);
+  transition: background .15s; }
+.sr-track:hover .sr-thumb { background: var(--text-muted); }
+.scroll-rail[data-drag="true"] .sr-thumb { background: var(--accent); transition: none; }
+/* The lever: a notched thumb that springs back to the middle. */
+.sr-thumb[data-lever="true"] { transition: top .18s ease-out, background .15s;
+  background: repeating-linear-gradient(to bottom, var(--border-strong) 0 2px, transparent 2px 5px); }
+.sr-track:hover .sr-thumb[data-lever="true"] { background: repeating-linear-gradient(to bottom, var(--text-muted) 0 2px, transparent 2px 5px); }
+.scroll-rail[data-drag="true"] .sr-thumb[data-lever="true"] { background: repeating-linear-gradient(to bottom, var(--accent) 0 2px, transparent 2px 5px); }
+.scroll-latest { position: absolute; right: 24px; bottom: 10px; z-index: 6; padding: 3px 10px; cursor: pointer;
+  font: var(--fs-xs) var(--font-mono); letter-spacing: var(--track-mono-wide); text-transform: uppercase;
+  color: var(--accent); background: var(--surface-2); border: var(--hair) solid var(--border); border-radius: var(--radius); }
+.scroll-latest:hover { border-color: var(--accent); }
 .term-host .xterm-viewport { background-color: var(--term-bg) !important; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--space-4); }
 .facts dt { color: var(--text-muted); }

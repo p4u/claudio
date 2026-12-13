@@ -1,5 +1,6 @@
 import { html } from 'htm/preact';
 import { settings, updateSettings, TEXT_SIZES } from '../settings.js';
+import { SCROLLBAR_MODES, SPEED_MIN, SPEED_MAX } from '../scroll.js';
 import { overlay } from '../palette.js';
 import { toast } from './toasts.js';
 import { Dialog } from './modal.js';
@@ -22,6 +23,12 @@ export function Settings() {
       </select></label>
     <label class="set-row"><span>Terminal font size<small>pixels</small></span>
       <input class="input" type="number" min="10" max="24" value=${s.fontSize} onChange=${(e) => updateSettings({ fontSize: e.target.value })} /></label>
+    <label class="set-row"><span>Terminal scrollbar<small>auto: shown when there is something to scroll</small></span>
+      <select class="select" data-testid="scrollbar-select" value=${s.scrollbar} onChange=${(e) => updateSettings({ scrollbar: e.target.value })}>
+        ${SCROLLBAR_MODES.map((m) => html`<option value=${m} selected=${m === s.scrollbar}>${m[0].toUpperCase() + m.slice(1)}</option>`)}
+      </select></label>
+    <label class="set-row"><span>Scroll speed<small>lines a wheel notch, in the scrollback and in claude's fullscreen view</small></span>
+      <input class="input" type="number" data-testid="scroll-speed" min=${SPEED_MIN} max=${SPEED_MAX} value=${s.scrollSpeed} onChange=${(e) => updateSettings({ scrollSpeed: e.target.value })} /></label>
     <label class="set-row"><span>Render formulas in terminals<small>show each matched ${"<latex>"} tag typeset, over the text</small></span>
       <input class="toggle" type="checkbox" data-testid="render-formulas" checked=${s.renderFormulas} onChange=${(e) => updateSettings({ renderFormulas: e.target.checked })} /></label>
     <label class="set-row"><span>Show a composer under each pane<small>off: claude's own input is the only one; Compose (Alt+O) opens an editor</small></span>
