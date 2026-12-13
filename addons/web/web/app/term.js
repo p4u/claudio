@@ -204,6 +204,7 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
   const decset = (on) => (params) => { if (params.includes(1006)) sgr = on; return false; };
   const d6 = term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, decset(true));
   const d7 = term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, decset(false));
+  const d10 = term.parser.registerEscHandler({ final: 'c' }, () => { sgr = false; return false; }); // RIS
   function syncScroll() {
     const b = term.buffer.active;
     const mode = scrollMode({ alt: b.type === 'alternate', mouse: term.modes.mouseTrackingMode !== 'none', baseY: b.baseY });
@@ -289,6 +290,7 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
     if (ev.ev !== 'attached' || ev.sid !== sid || disposed) return;
     term.resize(ev.cols, ev.rows);
     term.reset(); // the next output frame is the snapshot
+    sgr = false;
     measure();
     lastSent = { rows: ev.rows, cols: ev.cols };
     // Foreign only when the size is not the one this tab asked for: another client sized the PTY.
@@ -395,7 +397,7 @@ export function createTerm({ sid, el, isFocused, onAttached, onFit }) {
       el.removeEventListener('wheel', onWheel, true);
       globalThis.removeEventListener?.('focus', claim);
       dpr?.removeEventListener('change', onDpr);
-      offOut(); offEv(); d1.dispose(); d2.dispose(); d3.dispose(); d4.dispose(); d5.dispose(); d6.dispose(); d7.dispose(); d8.dispose(); d9.dispose();
+      offOut(); offEv(); d1.dispose(); d2.dispose(); d3.dispose(); d4.dispose(); d5.dispose(); d6.dispose(); d7.dispose(); d8.dispose(); d9.dispose(); d10.dispose();
       if (handles.get(sid) === handle) handles.delete(sid);
       if (conn.value === 'open') req('session.detach', { sid }).catch(() => {});
       term.dispose();

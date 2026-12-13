@@ -89,7 +89,11 @@ test('an app that reads the mouse gets wheel reports at the set speed, and page 
   expect(line.endsWith('\x1b[5~')).toBe(true); // Shift+PageUp pages the app
 });
 
-test('the scrollbar setting turns the rail off', async ({ page }) => {
+test('the scrollbar setting turns the rail off, and back on with a thumb at once', async ({ page }) => {
   await open(page, 50, { scrollbar: 'off' });
   await expect(pane(page).getByTestId('scroll-rail')).toHaveCount(0);
+  await page.evaluate(async () => (await import('/app/settings.js')).updateSettings({ scrollbar: 'always' }));
+  const thumb = pane(page).getByTestId('scroll-thumb');
+  await expect(thumb).toBeVisible();
+  expect((await thumb.boundingBox()).height).toBeGreaterThan(10);
 });

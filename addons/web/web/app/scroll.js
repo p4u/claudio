@@ -4,14 +4,11 @@
 export const SCROLLBAR_MODES = ['auto', 'always', 'off'];
 export const SPEED_MIN = 1, SPEED_MAX = 10, SPEED_DEFAULT = 3;
 
-// What scrolls in this terminal:
-// - buffer: xterm's own scrollback (a shell, claude's classic renderer);
-// - app: an alt-screen app that reads the mouse (claude's fullscreen renderer, vim with mouse=a),
-//   scrolled with wheel reports, as a terminal does;
-// - keys: an alt-screen app without the mouse (less), scrolled with page keys;
-// - none: a primary screen with nothing above it yet.
+// What scrolls (docs/web.md, Scrolling). An app that reads the mouse gets the wheel even on the
+// primary screen, over any scrollback.
 export function scrollMode({ alt, mouse, baseY }) {
-  if (alt) return mouse ? 'app' : 'keys';
+  if (mouse) return 'app';
+  if (alt) return 'keys';
   return baseY > 0 ? 'buffer' : 'none';
 }
 

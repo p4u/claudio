@@ -1,7 +1,5 @@
-// A terminal's scrollbar, right of its grid: top and bottom buttons around a track. Over a
-// buffer the thumb is its scrollbar; over an app (claude's fullscreen renderer) nothing tells
-// where the app is, so the thumb is a lever: dragged away from the middle it scrolls, faster the
-// further, and springs back. The track pages either way. "Latest" shows while scrolled up.
+// A terminal's scrollbar (docs/web.md, Scrolling). Nothing tells where an app has scrolled to,
+// so over one the thumb is a lever that springs back to the middle.
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { settings } from '../settings.js';
@@ -22,13 +20,13 @@ export function ScrollRail({ h }) {
   const lv = useRef(null); // the lever being pulled: { y0, dy, carry, timer }
   const [drag, setDrag] = useState(null); // { y0, top0 } for the thumb, { dy } for the lever
   const [, relayout] = useState(0);
+  const pref = settings.value.scrollbar;
   useEffect(() => {
     const ro = track.current && new ResizeObserver(() => relayout((n) => n + 1));
     ro?.observe(track.current);
-    return () => { ro?.disconnect(); clearInterval(lv.current?.timer); };
-  }, [!!track.current]);
+    return () => { ro?.disconnect(); clearInterval(lv.current?.timer); lv.current = null; };
+  }, [pref === 'off']);
   const st = h.scroll.value;
-  const pref = settings.value.scrollbar;
   if (pref === 'off') return null;
   const lever = st.mode === 'app' || st.mode === 'keys';
   const hidden = pref === 'auto' && st.mode === 'none';
@@ -37,7 +35,7 @@ export function ScrollRail({ h }) {
   const g = lever ? { height: px * LEVER, top: room + (drag?.dy ?? 0) } : thumb(st, px);
 
   const down = (e) => {
-    if (e.button !== 0 || st.mode === 'none') return;
+    if (e.button !== 0 || st.mode === 'none' || drag || lv.current) return; // one pointer drags at a time
     e.preventDefault();
     const y = e.clientY - track.current.getBoundingClientRect().top;
     if (y < g.top || y > g.top + g.height) { h.scrollPage(y < g.top ? -1 : 1); return; }

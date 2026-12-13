@@ -7,6 +7,7 @@ test('what scrolls: the scrollback, an app that reads the mouse, page keys, or n
   assert.equal(scrollMode({ alt: false, mouse: false, baseY: 0 }), 'none');
   assert.equal(scrollMode({ alt: true, mouse: true, baseY: 0 }), 'app'); // claude's fullscreen renderer
   assert.equal(scrollMode({ alt: true, mouse: false, baseY: 0 }), 'keys');
+  assert.equal(scrollMode({ alt: false, mouse: true, baseY: 50 }), 'app'); // the mouse wins over scrollback
 });
 
 test('a wheel notch moves `speed` lines, and a trackpad\'s small steps add up', () => {

@@ -509,6 +509,7 @@ fn paint_row(
 ) {
     let blank = |c: &Cell| {
         (c.c == ' ' || c.c == '\0')
+            && c.zerowidth().is_none()
             && c.bg == Color::Named(NamedColor::Background)
             && (c.flags & DISPLAY_FLAGS).is_empty()
     };
@@ -731,6 +732,7 @@ mod tests {
             t.trim_end().to_owned()
         };
         let mut a = Screen::new(10, 40);
+        a.feed("x \u{301}\r\n".as_bytes()); // a combining mark on a trailing blank
         for i in 1..=100 {
             a.feed(format!("\x1b[1mline {i}\x1b[0m\r\n").as_bytes());
         }
@@ -743,6 +745,7 @@ mod tests {
             assert_eq!(row_text(&a, line), row_text(&b, line), "row {line}");
         }
         assert_eq!(row_text(&b, -91), "line 1");
+        assert_eq!(gb[Line(-92)][Column(1)].zerowidth(), Some(&['\u{301}'][..]));
         assert!(gb[Line(-91)][Column(0)].flags.contains(Flags::BOLD));
         assert_eq!(a.cursor(), b.cursor());
     }
