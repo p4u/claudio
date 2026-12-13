@@ -1901,8 +1901,15 @@ fn test_wizard_search_row_finds_and_resumes_a_conversation() {
     // The row may be cut at the pane's width (a long temp folder on macOS).
     tui.wait_for("explain the z", Region::Screen, WAIT);
     tui.send_keys(ENTER);
-    // (The fake prints its argv on one long, wrapped line.)
-    tui.wait_for("--resume 11111111-2222", Region::Pane, WAIT);
+    // The fake prints its argv on one long line, wrapped where its pid's length puts it.
+    tui.wait_until(
+        |s| {
+            s.region_text(Region::Pane)
+                .replace('\n', "")
+                .contains("--resume 11111111-2222")
+        },
+        WAIT,
+    );
     tui.quit(WAIT);
 }
 
